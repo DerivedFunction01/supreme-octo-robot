@@ -168,8 +168,8 @@ def sealed_tree(tmp_path):
 
 
 def test_sealed_uploads_stage_from_opened_blobs(tmp_path):
-    """The sealed specimen (derivative-stream-batch2,
-    2026-11-30): a sealed job whose manifest uploads name
+    """The sealed specimen (derivative-stream-batch2):
+    a sealed job whose manifest uploads name
     its own sealed files refused pre-dispatch — presence
     read only plaintext, and staging raised on the absent
     file behind it. Presence now accepts the standing
