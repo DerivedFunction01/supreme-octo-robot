@@ -174,6 +174,7 @@ sys.modules["lease"] = lease
 _spec_l.loader.exec_module(lease)
 local_venue = lease.local_venue
 venue_actuate = importlib.import_module("runner.venue_actuate")
+surrogate_bridge = importlib.import_module("runner.surrogate_bridge")
 sealed = _load.sync("sealed")
 
 
@@ -717,8 +718,49 @@ def _local_main() -> int:
     run_id = claim_first_save(rec)
     if script_bytes is None:
         script_bytes = script_path.read_bytes()
+    if job.get("surrogate"):
+        # The surrogate bridge (sync/runner/surrogate_bridge.py):
+        # the run dir must stand before the bridge's socket
+        # forward can bind inside it; the CA bundle rides the
+        # launch uploads; the bridge starts and verifies —
+        # an hsurr:* surrogate answering over the bridged
+        # socket — before anything launches. Any failure is
+        # a dispatch refusal on the record, never an
+        # unbridged launch.
+        credential = job["surrogate"]["credential"]
+        bridge_error = None
+        if surrogate_bridge.CA_NAME in seen:
+            bridge_error = f"job {job_name}: declared upload {surrogate_bridge.CA_NAME} collides with the surrogate bridge's staged CA bundle"
+        elif not surrogate_bridge.CA_BUNDLE_VM.exists():
+            bridge_error = f"surrogate bridge: the egress CA bundle does not stand at {surrogate_bridge.CA_BUNDLE_VM}"
+        if bridge_error is None:
+            mkdir_r = _ssh(target, f"mkdir -p ~/runs/{run_id}", timeout=90)
+            if mkdir_r.returncode != 0:
+                bridge_error = f"surrogate bridge: run dir mkdir failed: {mkdir_r.stderr.decode(errors='replace').strip()[-200:]}"
+        if bridge_error is None:
+            uploads.append((surrogate_bridge.CA_NAME, surrogate_bridge.CA_BUNDLE_VM.read_bytes()))
+            started = surrogate_bridge.start_bridge(REPO, target, run_id, rec["timeout_s"], local_venue.ssh_args)
+            if "error" in started:
+                bridge_error = started["error"]
+            else:
+                started.pop("_proc", None)
+                rec["surrogate"] = {"credential": credential, **started}
+                bridge_error = surrogate_bridge.verify_bridge(
+                    REPO, target, run_id, credential,
+                    lambda remote, input_bytes=None, timeout=90: _ssh(target, remote, input_bytes=input_bytes, timeout=timeout),
+                )
+                if bridge_error is not None:
+                    surrogate_bridge.stop_bridge(REPO, rec)
+                    rec.pop("surrogate", None)
+        if bridge_error is not None:
+            mark_terminal(rec, "failed", error=bridge_error, finished_at=now())
+            save_record(rec)
+            print(json.dumps({"run_id": run_id, "state": "failed", "error": bridge_error}, indent=2))
+            return 1
     err = _launch(rec, script_bytes, target, uploads)
     if err is not None:
+        if rec.get("surrogate"):
+            surrogate_bridge.stop_bridge(REPO, rec)
         mark_terminal(rec, "failed", error=err, finished_at=now())
         print(json.dumps({"run_id": run_id, "state": "failed", "error": err}, indent=2))
         return 1

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Surrogate bridge smoke: fetch the declared credential's
+# surrogate over the bridged authd socket and call the
+# credential's registered host with it, using only the
+# launch environment the bridge stamps.
+set -u
+{
+  echo "JARVIS_AUTHD_SOCK=${JARVIS_AUTHD_SOCK:-UNSET}"
+  echo "socket-stands: $([ -S "${JARVIS_AUTHD_SOCK:-/none}" ] && echo yes || echo no)"
+  echo "ca-stands: $([ -f "${SSL_CERT_FILE:-/none}" ] && echo yes || echo no)"
+  echo "proxy-form: $(echo "${HTTPS_PROXY:-UNSET}" | sed 's|://[^@]*@|://<userinfo>@|')"
+} > smoke-result.txt
+python3 - >> smoke-result.txt 2>&1 <<'PYEOF'
+import json, os, socket, urllib.request, urllib.error
+from http.client import HTTPResponse
+body = json.dumps({"name": "custom.openrouter"}).encode()
+req = (b"POST /v1/credentials/surrogate HTTP/1.1\r\nHost: localhost\r\n"
+       b"Content-Type: application/json\r\nContent-Length: "
+       + str(len(body)).encode() + b"\r\n\r\n" + body)
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(10)
+s.connect(os.environ["JARVIS_AUTHD_SOCK"]); s.sendall(req)
+resp = HTTPResponse(s); resp.begin()
+payload = json.loads(resp.read().decode())
+surr = next(e["surrogate"] for e in payload["credentials"] if str(e.get("surrogate", "")).startswith("hsurr:"))
+print("surrogate-form: hsurr len", len(surr))
+r = urllib.request.Request("https://openrouter.ai/api/v1/models")
+r.add_header("Authorization", "Bearer " + surr)
+try:
+    with urllib.request.urlopen(r, timeout=25) as rsp:
+        print("openrouter status:", rsp.status)
+except urllib.error.HTTPError as e:
+    print("openrouter HTTPError:", e.code)
+PYEOF
+echo "SMOKE DONE" >> smoke-result.txt

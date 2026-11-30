@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""The surrogate bridge: surrogate reachability for a local
+job, for one allowlisted credential, carried over the
+standing venue SSH channel.
+
+A decision driver resolves its credential in-process
+(dynamic_credentials.add_surrogate_to_request): it POSTs
+the credential's name to an authd unix socket and receives
+an hsurr:* surrogate, which the Muse-side egress proxy
+swaps for the real credential on the outbound request to
+the credential's registered host. Both facilities are
+VM-local — a venue job environment carries neither the
+socket nor the proxy route (probed on local-main and on a
+Colab session, 2026-11-30) — so a manifest that declares
+`surrogate` gets them bridged at dispatch:
+
+- one bridge ssh process per run, over the venue's own
+  ssh argv, carrying two reverse forwards: the VM's authd
+  socket to a socket inside the run dir, and a
+  container-local TCP port to the egress proxy;
+- the egress CA bundle staged into the run dir as an
+  upload by the dispatch (the proxy terminates TLS, so
+  the job's clients must trust its CA);
+- the launch environment stamped by the local adapter
+  from the record's surrogate block: JARVIS_AUTHD_SOCK,
+  HTTPS_PROXY / https_proxy retargeted at the bridged
+  port (the proxy's own credential rides the URL's
+  userinfo, read from the dispatch process's environment
+  or the venue pin files — it is never written to the
+  record), and the CA variables at the staged bundle.
+
+The bridge's lifetime is the run's: it starts after the
+record's claim and before the launch, its pid rides the
+record, the settle path stops it, and a self-expire bound
+(timeout_s + margin, enforced by the bridge's own timeout
+wrapper) closes it even if no settle ever reads the
+record. A bridge that does not verify — the surrogate
+fetch driven over the bridged socket before the launch —
+refuses the dispatch: a job that declared a credential
+never launches unbridged.
+"""
+
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+from urllib.parse import urlparse, urlunparse
+
+AUTHD_SOCKET_VM = "/run/hatch/auth/authd.sock"
+EGRESS_PROXY_HOST = "hatch-egress-proxy"
+EGRESS_PROXY_PORT = 3128
+CA_BUNDLE_VM = Path("/run/hatch/egress-tls/ca-bundle.pem")
+CA_NAME = "ca-bundle.pem"
+SOCKET_NAME = ".authd.sock"
+PORT_BASE = 13200
+PORT_SLOTS = 100
+EXPIRE_MARGIN_S = 1800
+
+# The venue-side verification drive: fetch the declared
+# credential's surrogate over the bridged socket and
+# report only its form. Stdlib only, like the payloads it
+# precedes; the surrogate value itself is never printed.
+_VERIFY = r"""
+import json, socket, sys
+from http.client import HTTPResponse
+name, sock = sys.argv[1], sys.argv[2]
+body = json.dumps({"name": name}).encode()
+req = (b"POST /v1/credentials/surrogate HTTP/1.1\r\nHost: localhost\r\n"
+       b"Content-Type: application/json\r\nContent-Length: "
+       + str(len(body)).encode() + b"\r\n\r\n" + body)
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect(sock)
+s.sendall(req)
+resp = HTTPResponse(s)
+resp.begin()
+if resp.status != 200:
+    print(f"authd status {resp.status}")
+    raise SystemExit(1)
+payload = json.loads(resp.read().decode())
+ok = any(
+    isinstance(e, dict) and str(e.get("surrogate", "")).startswith("hsurr:")
+    for e in payload.get("credentials", [])
+)
+print("surrogate-ok" if ok else "no-surrogate-in-response")
+raise SystemExit(0 if ok else 1)
+"""
+
+
+def proxy_url(port: int, environ=None, pin_files=()) -> "str | None":
+    """The job's HTTPS_PROXY value: the Muse egress proxy
+    URL with its host:port retargeted at the bridged
+    container-local port. The source URL is the dispatch
+    environment's HTTPS_PROXY, falling back to the venue
+    pin files (the forwarder's own source, each holding an
+    HTTPS_PROXY= line); its userinfo — the proxy credential
+    — rides through unchanged and is never logged or
+    recorded by this module's callers."""
+    environ = os.environ if environ is None else environ
+    raw = (environ.get("HTTPS_PROXY") or "").strip()
+    if not raw:
+        for pin in pin_files:
+            try:
+                for line in Path(pin).read_text().splitlines():
+                    if line.startswith("HTTPS_PROXY=") and line.split("=", 1)[1].strip():
+                        raw = line.split("=", 1)[1].strip()
+                        break
+            except OSError:
+                continue
+            if raw:
+                break
+    if not raw:
+        return None
+    u = urlparse(raw)
+    netloc = f"{u.username}:{u.password}@" if u.username else ""
+    netloc += f"127.0.0.1:{port}"
+    return urlunparse((u.scheme or "http", netloc, "", "", "", ""))
+
+
+def _claims_dir(repo: Path) -> Path:
+    d = repo / "var" / "surrogate-bridges"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def allocate_port(repo: Path) -> "int | None":
+    """Claim a bridge port under var/surrogate-bridges: one
+    claim file per port, carrying the claiming run id and
+    bridge pid once known; a claim whose pid is dead (or
+    not yet stamped, older than a dispatch's span) is
+    reclaimed. Returns the port, or None when every slot
+    is held by a live bridge."""
+    claims = _claims_dir(repo)
+    for slot in range(PORT_SLOTS):
+        port = PORT_BASE + slot
+        claim = claims / f"{port}.json"
+        try:
+            held = json.loads(claim.read_text())
+            pid = held.get("bridge_pid")
+            if pid:
+                try:
+                    os.kill(int(pid), 0)
+                    continue  # a live bridge holds this port
+                except PermissionError:
+                    continue  # alive, another user's: held
+                except (OSError, ValueError):
+                    pass  # dead bridge: reclaim
+        except (OSError, json.JSONDecodeError):
+            pass  # no claim: take it
+        claim.write_text(json.dumps({"port": port}) + "\n")
+        return port
+    return None
+
+
+def _release_port(repo: Path, port: int) -> None:
+    try:
+        (repo / "var" / "surrogate-bridges" / f"{port}.json").unlink()
+    except OSError:
+        pass
+
+
+def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args) -> dict:
+    """Start the run's bridge and verify it venue-side.
+    Returns {"port", "bridge_pid", "socket"} on success or
+    {"error": ...} — the caller refuses the dispatch on an
+    error, having launched nothing. ssh_args is the venue
+    channel's argv builder (local_venue.ssh_args), so the
+    bridge rides the same transport as every venue exec."""
+    port = allocate_port(repo)
+    if port is None:
+        return {"error": "surrogate bridge: every bridge port is held by a live bridge"}
+    user = target.get("user") or "agent"
+    remote_sock = f"/home/{user}/runs/{run_id}/{SOCKET_NAME}"
+    argv = ssh_args(repo, target) + [
+        "-N",
+        "-o", "ExitOnForwardFailure=yes",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
+        "-R", f"{remote_sock}:{AUTHD_SOCKET_VM}",
+        "-R", f"127.0.0.1:{port}:{EGRESS_PROXY_HOST}:{EGRESS_PROXY_PORT}",
+    ]
+    # The self-expire bound: the bridge can outlive its run
+    # by the margin and no longer, settle or no settle.
+    expire_s = int(timeout_s) + EXPIRE_MARGIN_S
+    proc = subprocess.Popen(
+        ["timeout", str(expire_s)] + argv,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    claim = _claims_dir(repo) / f"{port}.json"
+    claim.write_text(json.dumps({"port": port, "run_id": run_id, "bridge_pid": proc.pid}) + "\n")
+    return {"port": port, "bridge_pid": proc.pid, "socket": SOCKET_NAME, "_proc": proc}
+
+
+def verify_bridge(repo: Path, target: dict, run_id: str, credential: str, ssh_run) -> "str | None":
+    """Drive the surrogate fetch over the bridged socket
+    from inside the container: None when an hsurr:*
+    surrogate answers for the declared credential, else
+    the refusal text. ssh_run(remote, input_bytes, timeout)
+    is the dispatch's own venue exec binding."""
+    user = target.get("user") or "agent"
+    sock = f"/home/{user}/runs/{run_id}/{SOCKET_NAME}"
+    remote = f"python3 - {credential} {sock}"
+    deadline = time.monotonic() + 45
+    last = "bridge socket never answered"
+    while time.monotonic() < deadline:
+        r = ssh_run(remote, input_bytes=_VERIFY.encode(), timeout=30)
+        out = (r.stdout or b"").decode(errors="replace").strip()
+        if r.returncode == 0 and "surrogate-ok" in out:
+            return None
+        last = out or (r.stderr or b"").decode(errors="replace").strip()[-160:]
+        time.sleep(3)
+    return f"surrogate bridge did not verify for {credential}: {last}"
+
+
+def stop_bridge(repo: Path, rec: dict) -> None:
+    """The settle-path teardown: stop the record's bridge
+    (best-effort — the self-expire bound is the backstop)
+    and release its port claim."""
+    block = rec.get("surrogate") or {}
+    pid = block.get("bridge_pid")
+    if pid:
+        # The bridge was started in its own session, so its
+        # pid is its process group's: the group kill takes
+        # the timeout wrapper and the ssh together.
+        try:
+            os.killpg(int(pid), 15)
+        except (OSError, ValueError):
+            try:
+                os.kill(int(pid), 15)
+            except (OSError, ValueError):
+                pass
+    port = block.get("port")
+    if port:
+        _release_port(repo, int(port))

@@ -67,6 +67,29 @@ RunReading = _contract.RunReading
 AdapterCapabilities = _contract.AdapterCapabilities
 
 
+def _bridge_types():
+    """surrogate_bridge.py (the sibling module), loaded the
+    same two ways as the contract types: it is stdlib-only
+    and this module only calls its functions, so the two
+    load forms never need identity."""
+    try:
+        from . import surrogate_bridge
+
+        return surrogate_bridge
+    except (ImportError, ValueError):
+        import importlib.util
+        from pathlib import Path
+
+        spec = importlib.util.spec_from_file_location(
+            "venue_surrogate_bridge", Path(__file__).with_name("surrogate_bridge.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+
+_bridge = _bridge_types()
+
+
 CONFIRMATION_READS = 2
 ABSENCE_WINDOW_S = None
 
@@ -364,6 +387,35 @@ class LocalAdapter:
             env_prefix = "TMPDIR=$PWD/tmp "
             if share.get("basis") == "state" and share.get("workers"):
                 env_prefix += f"GATE_WORKERS={share['workers']} "
+            surrogate = rec.get("surrogate") or {}
+            if surrogate:
+                # The surrogate bridge's launch environment
+                # (sync/runner/surrogate_bridge.py): the
+                # bridged authd socket in the run dir, the
+                # egress proxy retargeted at the bridged
+                # port, and the CA variables at the bundle
+                # the dispatch staged. The proxy URL is
+                # computed here, in the dispatch process —
+                # it never rides the record.
+                from pathlib import Path
+
+                surrogate_bridge = _bridge
+
+                prox = surrogate_bridge.proxy_url(
+                    int(surrogate["port"]),
+                    pin_files=[
+                        Path.home() / "workspace" / ".local-fwd.env",
+                        Path.home() / "workspace" / ".local-fwd-hp-envy.env",
+                    ],
+                )
+                if prox:
+                    env_prefix += (
+                        f"JARVIS_AUTHD_SOCK=$PWD/{surrogate_bridge.SOCKET_NAME} "
+                        f"HTTPS_PROXY={prox} https_proxy={prox} "
+                        f"SSL_CERT_FILE=$PWD/{surrogate_bridge.CA_NAME} "
+                        f"REQUESTS_CA_BUNDLE=$PWD/{surrogate_bridge.CA_NAME} "
+                        f"CURL_CA_BUNDLE=$PWD/{surrogate_bridge.CA_NAME} "
+                    )
             if rec.get("shard_parent"):
                 env_prefix += (
                     f"SHARD_PARENT={rec['shard_parent']} "

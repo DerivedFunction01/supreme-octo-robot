@@ -335,7 +335,32 @@ def manifest_shape_error(job) -> "str | None":
         isinstance(max_age, bool) or not isinstance(max_age, int) or max_age <= 0
     ):
         return f"manifest heartbeat_max_age_s must be a positive int, got {max_age!r}"
+    surrogate = job.get("surrogate")
+    if surrogate is not None:
+        if not isinstance(surrogate, dict) or set(surrogate) != {"credential"}:
+            return (
+                "manifest surrogate must be an object with exactly one key, "
+                f"'credential', got {surrogate!r}"
+            )
+        if surrogate["credential"] not in SURROGATE_CREDENTIALS:
+            return (
+                f"manifest surrogate credential {surrogate['credential']!r} is not "
+                "one the runner bridges (allowlist: "
+                + ", ".join(sorted(SURROGATE_CREDENTIALS))
+                + ") — a credential joins the bridge by a runner change, not by declaration"
+            )
     return None
+
+
+# The credentials the surrogate bridge (sync/runner/
+# surrogate_bridge.py) may carry into a local job: the
+# manifest names one, the runner bridges only what this
+# allowlist holds, and the surrogate itself is host-bound
+# by the credential's registration (the driver's own
+# allowed_hosts check enforces it in-process). A new
+# credential joins here, by a runner change, with its
+# registration as the evidence.
+SURROGATE_CREDENTIALS = frozenset({"custom.openrouter"})
 
 
 def transport_error(job) -> "str | None":

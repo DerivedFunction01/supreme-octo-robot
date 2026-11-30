@@ -314,6 +314,18 @@ def finalize_local_record(rec: dict, reading: dict) -> str:
     code = reading["exit_code"]
     state = "complete" if code == 0 else "failed"
     mark_terminal(rec, state, exit_code=code, output_tail=reading.get("output_tail", ""), finished_at=reading.get("finished_at") or now())
+    if rec.get("surrogate"):
+        # The surrogate bridge's lifetime is the run's: the
+        # settle that finalizes the record stops it (the
+        # self-expire bound is the backstop for a record no
+        # settle ever reads). Best-effort by design — a
+        # teardown failure never breaks the finalize.
+        try:
+            from . import surrogate_bridge
+
+            surrogate_bridge.stop_bridge(REPO, rec)
+        except Exception:  # noqa: BLE001 — never break the hosting finalize
+            pass
     return state
 
 
