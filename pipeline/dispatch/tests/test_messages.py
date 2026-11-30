@@ -8,6 +8,7 @@ events remain; bad authors/anchors/states are refused.
 Cleanup lifecycle lives in test_messages_cleanup.py.
 """
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,8 +16,25 @@ from pathlib import Path
 from dispatch import messages as msg
 
 
+def _plant_agent_author(case):
+    """The fixture's configured agent author: the store
+    takes the agent author from the environment, so a
+    suite that posts as the agent configures one."""
+    old = os.environ.get("DISPATCH_AGENT_AUTHOR")
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+
+    def restore():
+        if old is None:
+            os.environ.pop("DISPATCH_AGENT_AUTHOR", None)
+        else:
+            os.environ["DISPATCH_AGENT_AUTHOR"] = old
+
+    case.addCleanup(restore)
+
+
 class StoreCase(unittest.TestCase):
     def setUp(self):
+        _plant_agent_author(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="wb-msg-"))
         self.db = self.tmp / "state" / "messages.db"
 
@@ -166,6 +184,43 @@ class TestReads(StoreCase):
         self.assertEqual(stats["counts"]["sent"], 1)
         self.assertEqual(stats["counts"]["draft"], 1)
         self.assertIsNone(stats["last_cleanup_at"])
+
+
+class AgentAuthorTests(unittest.TestCase):
+    """The agent author is environment configuration,
+    never a default the store supplies: with none
+    configured an agent post refuses by name; with one
+    configured it — and only it — is legal."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wb-msg-"))
+        self.db = self.tmp / "state" / "messages.db"
+        self._old = os.environ.get("DISPATCH_AGENT_AUTHOR")
+        os.environ.pop("DISPATCH_AGENT_AUTHOR", None)
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        if self._old is None:
+            os.environ.pop("DISPATCH_AGENT_AUTHOR", None)
+        else:
+            os.environ["DISPATCH_AGENT_AUTHOR"] = self._old
+
+    def test_unconfigured_agent_author_refuses(self):
+        with self.assertRaises(msg.MessageError):
+            msg.create_message(self.db, author="Muse",
+                               body="x")
+        m = msg.create_message(self.db, author="owner",
+                               body="x")
+        self.assertEqual(m["author"], "owner")
+
+    def test_configured_agent_author_is_the_legal_one(self):
+        os.environ["DISPATCH_AGENT_AUTHOR"] = "scribe"
+        m = msg.create_message(self.db, author="scribe",
+                               body="x")
+        self.assertEqual(m["author"], "scribe")
+        with self.assertRaises(msg.MessageError):
+            msg.create_message(self.db, author="Muse",
+                               body="x")
 
 
 if __name__ == "__main__":

@@ -135,7 +135,8 @@ def messages_list(query: dict) -> dict:
 def message_create(body: dict) -> dict:
     if not body.get("author"):
         raise ApiError(400, "message needs an author "
-                            "(owner|Muse)")
+                            "(one of %s)"
+                       % ", ".join(msg_mod.legal_authors()))
     try:
         message = msg_mod.create_message(
             MSG_DB, author=body["author"],

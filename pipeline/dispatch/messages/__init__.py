@@ -56,12 +56,12 @@ surface so `import dispatch.messages` is the one
 import every consumer uses.
 """
 
-from .constants import (ANCHOR_TYPES, AUTHORS,
-                        CONTEXT_CAP, DEFAULT_POLICY,
+from .constants import (AGENT_AUTHOR_ENV, ANCHOR_TYPES,
+                        AUTHORS, CONTEXT_CAP, DEFAULT_POLICY,
                         OFFSET_KEYS, QUOTE_CAP,
                         SCHEMA_V1, SCHEMA_V2, SCHEMA_V3,
                         SCHEMA_VERSION, STATES,
-                        TRANSITIONS, MessageError)
+                        TRANSITIONS, MessageError, legal_authors)
 from .store import _event, connect, message_dict
 from .lifecycle import (_outbox, archive_message,
                         counts_by_state, create_message,

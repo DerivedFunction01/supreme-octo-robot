@@ -640,11 +640,26 @@ def run_post(projects, *, state_path, messages_db,
                              current_count=len(current))
         Path(messages_db).parent.mkdir(parents=True,
                                        exist_ok=True)
-        msg = msg_mod.create_message(
-            messages_db, author="Muse", body=body,
-            project_slug=harness_slug, send=True)
-        message_id = msg["id"]
-        posted = True
+        # The digest's author is the deployment's configured
+        # agent author (DISPATCH_AGENT_AUTHOR, resolved by
+        # the message store): with none configured the doctor
+        # does not post under an assumed name — it reports
+        # the refusal and the digest waits for a configured
+        # author, rather than defaulting to one.
+        legal = msg_mod.legal_authors()
+        agent_author = next(
+            (a for a in legal if a not in msg_mod.AUTHORS), None)
+        if agent_author is None:
+            print("doctor: not posting the digest — no agent "
+                  "author is configured (%s is unset); the "
+                  "digest requires a configured author"
+                  % msg_mod.AGENT_AUTHOR_ENV, file=sys.stderr)
+        else:
+            msg = msg_mod.create_message(
+                messages_db, author=agent_author, body=body,
+                project_slug=harness_slug, send=True)
+            message_id = msg["id"]
+            posted = True
     try:
         save_state(state_path, merged)
     except OSError as e:

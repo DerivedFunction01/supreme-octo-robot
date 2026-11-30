@@ -15,8 +15,8 @@ from datetime import datetime, timedelta, timezone
 
 from .. import messages as _pkg
 from ..ledger import iso, parse_iso
-from .constants import (ANCHOR_TYPES, AUTHORS, STATES,
-                        TRANSITIONS, MessageError)
+from .constants import (ANCHOR_TYPES, STATES, TRANSITIONS,
+                        MessageError, legal_authors)
 from .selection import _validate_selection
 from .store import _row, _tx, connect, message_dict, now_iso
 
@@ -78,9 +78,10 @@ def create_message(db_path, *, author, body="",
     An annotation is a create with anchor_type text/component
     and a validated selection payload (§12). Returns the
     stored message."""
-    if author not in AUTHORS:
+    legal = legal_authors()
+    if author not in legal:
         raise MessageError(
-            f"bad author {author!r}: one of {AUTHORS}")
+            f"bad author {author!r}: one of {legal}")
     if anchor_type not in ANCHOR_TYPES:
         raise MessageError(
             f"bad anchor_type {anchor_type!r}: "

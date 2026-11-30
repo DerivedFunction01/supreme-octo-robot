@@ -123,6 +123,11 @@ def _manifest(root: Path, name: str) -> None:
 
 
 def build_fixture_workspace(base: Path) -> dict:
+    # The fixture's configured agent author: the message
+    # store takes the agent author from the environment,
+    # so the fixture names its own rather than relying on
+    # a default in the store.
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
     base = Path(base)
     ws = base / "ws"
     state = base / "state"

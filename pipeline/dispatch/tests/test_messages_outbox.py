@@ -11,6 +11,7 @@ message.
 """
 
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -24,8 +25,25 @@ from dispatch import messages as msg
 from dispatch import notify as notify_mod
 
 
+def _plant_agent_author(case):
+    """The fixture's configured agent author: the store
+    takes the agent author from the environment, so a
+    suite that posts as the agent configures one."""
+    old = os.environ.get("DISPATCH_AGENT_AUTHOR")
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+
+    def restore():
+        if old is None:
+            os.environ.pop("DISPATCH_AGENT_AUTHOR", None)
+        else:
+            os.environ["DISPATCH_AGENT_AUTHOR"] = old
+
+    case.addCleanup(restore)
+
+
 class OutboxCase(unittest.TestCase):
     def setUp(self):
+        _plant_agent_author(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="wb-outbox-"))
         self.db = self.tmp / "messages.db"
 

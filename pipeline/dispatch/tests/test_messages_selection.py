@@ -8,6 +8,7 @@ Re-location lives in test_annotations.py; the HTTP round
 trip in test_server_annotations.py.
 """
 
+import os
 import shutil
 import sqlite3
 import tempfile
@@ -15,6 +16,22 @@ import unittest
 from pathlib import Path
 
 from dispatch import messages as msg
+
+
+def _plant_agent_author(case):
+    """The fixture's configured agent author: the store
+    takes the agent author from the environment, so a
+    suite that posts as the agent configures one."""
+    old = os.environ.get("DISPATCH_AGENT_AUTHOR")
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+
+    def restore():
+        if old is None:
+            os.environ.pop("DISPATCH_AGENT_AUTHOR", None)
+        else:
+            os.environ["DISPATCH_AGENT_AUTHOR"] = old
+
+    case.addCleanup(restore)
 
 TEXT_SELECTION = {
     "kind": "text",
@@ -58,6 +75,7 @@ def bare_db(path, scripts, version):
 
 class SelectionCase(unittest.TestCase):
     def setUp(self):
+        _plant_agent_author(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="wb-sel-"))
         # The tmp store is per-test scratch: remove it, or
         # every suite run leaks twenty store dirs into /tmp.

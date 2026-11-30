@@ -9,7 +9,27 @@ typed refusal.
 
 STATES = ("draft", "sent", "acknowledged", "done",
           "archived", "purged")
-AUTHORS = ("owner", "Muse")
+# The authors the code itself supplies: only the owner's.
+# The agent-side author is deployment configuration, read
+# from the environment at post time — never a tracked
+# literal, and never a fallback: a post must name an
+# author in the resolved set, and with no agent author
+# configured the owner's is the only legal one.
+AUTHORS = ("owner",)
+AGENT_AUTHOR_ENV = "DISPATCH_AGENT_AUTHOR"
+
+
+def legal_authors():
+    """The resolved author set for a new post: AUTHORS
+    plus the configured agent author, when the deployment
+    names one in the environment."""
+    import os
+
+    agent = os.environ.get(AGENT_AUTHOR_ENV) or ""
+    agent = agent.strip()
+    if agent and agent not in AUTHORS:
+        return AUTHORS + (agent,)
+    return AUTHORS
 ANCHOR_TYPES = ("plan", "todo", "entry", "repo", "none",
                 "text", "component")
 
