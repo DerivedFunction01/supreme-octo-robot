@@ -102,6 +102,38 @@ class RoundTripTests(BridgeCase):
             bridge.requeue(self.dir, queued["id"], "keeper")
         self.assertIsNone(bridge.requeue(self.dir, "nope", "keeper"))
 
+    def test_queued_record_voids_with_its_identity(self):
+        record = bridge.enqueue(
+            self.dir, "caller-a", "chat_send",
+            {"chat_id": "chat-target-1", "text": "replace the lane"},
+            "attn-s0003-a1")
+        gone = bridge.void(self.dir, record["id"], "keeper",
+                           "premise superseded: lane staffed")
+        self.assertEqual(gone["status"], "voided")
+        self.assertEqual(gone["id"], record["id"])
+        self.assertEqual(gone["caller"], "caller-a")
+        self.assertEqual(gone["envelope_id"], "attn-s0003-a1")
+        self.assertEqual(gone["args"]["text"], "replace the lane")
+        self.assertEqual(gone["voided_by"], "keeper")
+        self.assertIn("voided_at", gone)
+        self.assertEqual(gone["void_reason"],
+                         "premise superseded: lane staffed")
+        self.assertEqual(bridge.poll_queued(self.dir), [])
+
+    def test_done_and_failed_records_refuse_void(self):
+        done = bridge.enqueue(self.dir, "caller-a", "chat_list", {})
+        bridge.fulfill(self.dir, done["id"], "bridge-home",
+                       ok=True, result={})
+        with self.assertRaises(ValueError):
+            bridge.void(self.dir, done["id"], "keeper", "stale")
+        failed = bridge.enqueue(self.dir, "caller-a", "chat_list", {})
+        bridge.fulfill(self.dir, failed["id"], "bridge-home",
+                       ok=False, error="tool unavailable")
+        with self.assertRaises(ValueError):
+            bridge.void(self.dir, failed["id"], "keeper", "stale")
+        self.assertIsNone(
+            bridge.void(self.dir, "nope", "keeper", "stale"))
+
     def test_missing_request_reads_and_fulfills_as_none(self):
         self.assertIsNone(bridge.read_request(self.dir, "nope"))
         self.assertIsNone(bridge.fulfill(

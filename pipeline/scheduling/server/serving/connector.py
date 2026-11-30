@@ -175,7 +175,8 @@ def tool_scopes():
     scopes = {name: scope for name, (scope, _fn) in DIRECT_TOOLS.items()}
     scopes.update(BRIDGED_TOOLS)
     scopes.update({"bridge_poll": "bridge", "bridge_fulfill": "bridge",
-                   "bridge_requeue": "bridge"})
+                   "bridge_requeue": "bridge",
+                   "bridge_void": "bridge"})
     return scopes
 
 
@@ -213,6 +214,22 @@ def _bridge_requeue(engine, values, caller, args):
     request_id = args.get("request_id")
     try:
         record = bridge.requeue(_bridge_dir(values), request_id, caller)
+    except ValueError as exc:
+        raise ToolError("bad_args", str(exc), status=409) from exc
+    if record is None:
+        raise ToolError("no_such_request", str(request_id), status=404)
+    return {"request_id": request_id, "status": record["status"]}
+
+
+def _bridge_void(engine, values, caller, args):
+    request_id = args.get("request_id")
+    reason = args.get("reason")
+    if not reason:
+        raise ToolError("bad_args",
+                        "bridge_void needs a reason", status=400)
+    try:
+        record = bridge.void(_bridge_dir(values), request_id,
+                             caller, reason)
     except ValueError as exc:
         raise ToolError("bad_args", str(exc), status=409) from exc
     if record is None:
@@ -259,12 +276,14 @@ def call_tool(engine, values, caller, scopes, tool, args, envelope_id=None):
         record = bridge.enqueue(_bridge_dir(values), caller, tool, args)
         return 202, {"ok": True, "tool": tool, "request_id": record["id"],
                      "status": "queued"}
-    if tool in ("bridge_poll", "bridge_fulfill", "bridge_requeue"):
+    if tool in ("bridge_poll", "bridge_fulfill",
+                "bridge_requeue", "bridge_void"):
         if "bridge" not in scopes:
             raise ToolError("scope_refused", f"{tool} needs scope bridge", status=403)
         fn = {"bridge_poll": _bridge_poll,
               "bridge_fulfill": _bridge_fulfill,
-              "bridge_requeue": _bridge_requeue}[tool]
+              "bridge_requeue": _bridge_requeue,
+              "bridge_void": _bridge_void}[tool]
         return 200, {"ok": True, "tool": tool, "result": fn(engine, values, caller, args)}
     raise ToolError("unknown_tool", tool, status=404)
 

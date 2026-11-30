@@ -134,6 +134,35 @@ class ConnectorCase(unittest.TestCase):
                       {"request_id": request_id})
         self.assertEqual(ctx.exception.name, "scope_refused")
 
+    def test_bridge_void_writes_off_a_queued_send(self):
+        code, payload = self.call("venue", "chat_send",
+                                  {"chat_id": "c1", "text": "hi"})
+        self.assertEqual(code, 202)
+        request_id = payload["request_id"]
+        with self.assertRaises(connector.ToolError) as ctx:
+            self.call("bridge", "bridge_void",
+                      {"request_id": request_id})
+        self.assertEqual(ctx.exception.name, "bad_args")
+        _c, gone = self.call("bridge", "bridge_void",
+                             {"request_id": request_id,
+                              "reason": "premise superseded"})
+        self.assertEqual(gone["result"]["status"], "voided")
+        _c, poll = self.call("bridge", "bridge_poll", {})
+        self.assertEqual(poll["result"]["requests"], [])
+        with self.assertRaises(connector.ToolError) as ctx:
+            self.call("bridge", "bridge_void",
+                      {"request_id": request_id,
+                       "reason": "again"})
+        self.assertEqual(ctx.exception.name, "bad_args")
+        with self.assertRaises(connector.ToolError) as ctx:
+            self.call("bridge", "bridge_void",
+                      {"request_id": "nope", "reason": "stale"})
+        self.assertEqual(ctx.exception.name, "no_such_request")
+        with self.assertRaises(connector.ToolError) as ctx:
+            self.call("writer", "bridge_void",
+                      {"request_id": request_id, "reason": "stale"})
+        self.assertEqual(ctx.exception.name, "scope_refused")
+
     def call_env(self, name, tool, args, envelope_id):
         caller, scopes = self.auth(name)
         return connector.call_tool(self.engine, self.values, caller,

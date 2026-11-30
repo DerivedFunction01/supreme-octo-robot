@@ -204,3 +204,33 @@ def requeue(bridge_dir, request_id, caller):
     with _lock:
         write_record(bridge_dir, record)
     return record
+
+
+def void(bridge_dir, request_id, caller, reason):
+    """Write off a queued record without delivering it —
+    the disposition for a request whose premise died while
+    it waited (its target was replaced by events, its
+    content went stale, its send would now be wrong).
+    Only a `queued` record voids: a `done` record's effect
+    already happened and voiding cannot unhappen it, and a
+    `failed` record is already terminal and never drains.
+    The record keeps its identity and payload, so the
+    write-off stays auditable in the store; the void stamps
+    name who wrote it off, when, and why. Returns the
+    updated record, or None when no such request exists;
+    raises ValueError for any status but `queued`."""
+    record = read_request(bridge_dir, request_id) \
+        if isinstance(request_id, str) else None
+    if record is None:
+        return None
+    if record.get("status") != "queued":
+        raise ValueError(
+            "only a queued request voids "
+            f"(this one is {record.get('status')})")
+    record["status"] = "voided"
+    record["voided_by"] = caller
+    record["voided_at"] = datetime.now(UTC).isoformat()
+    record["void_reason"] = reason
+    with _lock:
+        write_record(bridge_dir, record)
+    return record
