@@ -739,7 +739,10 @@ def _local_main() -> int:
                 bridge_error = f"surrogate bridge: run dir mkdir failed: {mkdir_r.stderr.decode(errors='replace').strip()[-200:]}"
         if bridge_error is None:
             uploads.append((surrogate_bridge.CA_NAME, surrogate_bridge.CA_BUNDLE_VM.read_bytes()))
-            started = surrogate_bridge.start_bridge(REPO, target, run_id, rec["timeout_s"], local_venue.ssh_args)
+            started = surrogate_bridge.start_bridge(
+                REPO, target, run_id, rec["timeout_s"], local_venue.ssh_args,
+                ssh_run=lambda remote, input_bytes=None, timeout=90: _ssh(target, remote, input_bytes=input_bytes, timeout=timeout),
+            )
             if "error" in started:
                 bridge_error = started["error"]
             else:

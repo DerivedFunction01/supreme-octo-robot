@@ -124,16 +124,21 @@ def _claims_dir(repo: Path) -> Path:
     return d
 
 
-def allocate_port(repo: Path) -> "int | None":
+def allocate_port(repo: Path, exclude=()) -> "int | None":
     """Claim a bridge port under var/surrogate-bridges: one
     claim file per port, carrying the claiming run id and
     bridge pid once known; a claim whose pid is dead (or
     not yet stamped, older than a dispatch's span) is
-    reclaimed. Returns the port, or None when every slot
-    is held by a live bridge."""
+    reclaimed. Ports in exclude are skipped without a
+    claim — a caller that just released a claim (a
+    candidate the venue reported held) must not be handed
+    the same port back. Returns the port, or None when
+    every slot is held by a live bridge."""
     claims = _claims_dir(repo)
     for slot in range(PORT_SLOTS):
         port = PORT_BASE + slot
+        if port in exclude:
+            continue
         claim = claims / f"{port}.json"
         try:
             held = json.loads(claim.read_text())
@@ -160,16 +165,49 @@ def _release_port(repo: Path, port: int) -> None:
         pass
 
 
-def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args) -> dict:
+def _port_free_on_venue(port: int, ssh_run) -> bool:
+    """A bind test inside the container: the VM-side claim
+    registry cannot see a listener a dead bridge's sshd
+    session left behind (the container session outlives
+    its client across a transport drop), so port selection
+    consults the venue itself. A probe that cannot answer
+    reads as held — the next candidate is cheaper than a
+    bridge that cannot bind."""
+    probe = (
+        "python3 -c 'import socket, sys; s = socket.socket(); "
+        f"s.bind((\"127.0.0.1\", {port})); s.close()'"
+    )
+    try:
+        r = ssh_run(probe, input_bytes=None, timeout=30)
+    except Exception:  # noqa: BLE001 — an unanswered probe is a held port
+        return False
+    return r.returncode == 0
+
+
+def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args, ssh_run=None) -> dict:
     """Start the run's bridge and verify it venue-side.
     Returns {"port", "bridge_pid", "socket"} on success or
     {"error": ...} — the caller refuses the dispatch on an
     error, having launched nothing. ssh_args is the venue
     channel's argv builder (local_venue.ssh_args), so the
-    bridge rides the same transport as every venue exec."""
-    port = allocate_port(repo)
+    bridge rides the same transport as every venue exec;
+    ssh_run, when given, is the dispatch's venue exec
+    binding and port selection consults the container for
+    each candidate (a listener orphaned by a dead bridge
+    is invisible to the VM-side claims)."""
+    port = None
+    tried = set()
+    for _attempt in range(6):
+        candidate = allocate_port(repo, exclude=tried)
+        if candidate is None:
+            return {"error": "surrogate bridge: every bridge port is held by a live bridge"}
+        if ssh_run is None or _port_free_on_venue(candidate, ssh_run):
+            port = candidate
+            break
+        tried.add(candidate)
+        _release_port(repo, candidate)
     if port is None:
-        return {"error": "surrogate bridge: every bridge port is held by a live bridge"}
+        return {"error": "surrogate bridge: every candidate port is held venue-side (orphaned listeners from dead bridges)"}
     user = target.get("user") or "agent"
     remote_sock = f"/home/{user}/runs/{run_id}/{SOCKET_NAME}"
     argv = ssh_args(repo, target) + [

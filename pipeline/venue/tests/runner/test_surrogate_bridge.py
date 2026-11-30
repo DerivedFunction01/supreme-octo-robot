@@ -88,3 +88,46 @@ def test_stop_bridge_releases_the_claim(tmp_path):
     assert claim.exists()
     bridge.stop_bridge(repo, {"surrogate": {"port": port}})
     assert not claim.exists()
+
+
+def test_start_bridge_skips_a_port_held_venue_side(tmp_path, monkeypatch):
+    bridge = load_bridge()
+    repo = tmp_path / "venue"
+
+    class R:
+        def __init__(self, rc):
+            self.returncode = rc
+            self.stdout = b""
+            self.stderr = b""
+
+    def ssh_run(remote, input_bytes=None, timeout=30):
+        # The bind test fails for the first candidate port
+        # (an orphaned listener holds it venue-side) and
+        # passes for any other — the hold is a property of
+        # the port, not of the call count.
+        import re
+
+        port = int(re.search(r"127\.0\.0\.1\", (\d+)", remote).group(1))
+        return R(1 if port == bridge.PORT_BASE else 0)
+
+    spawned = {}
+
+    class FakeProc:
+        pid = 4242
+
+    def fake_popen(argv, **kw):
+        spawned["argv"] = argv
+        return FakeProc()
+
+    monkeypatch.setattr(bridge.subprocess, "Popen", fake_popen)
+    out = bridge.start_bridge(
+        repo, {"user": "agent"}, "run-x", 600,
+        lambda repo_, target: ["ssh", "agent@127.0.0.1"],
+        ssh_run=ssh_run,
+    )
+    assert "error" not in out, out
+    first = bridge.PORT_BASE
+    assert out["port"] == first + 1  # the held candidate was skipped
+    assert f"127.0.0.1:{first + 1}:" in " ".join(spawned["argv"])
+    # The skipped candidate's claim was released.
+    assert not (repo / "var" / "surrogate-bridges" / f"{first}.json").exists()
