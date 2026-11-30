@@ -4,6 +4,7 @@ posting decisions (wb-doctor plan, steps 1-3). Every check
 derives from the lib functions the feeds use, so the
 fixtures plant the same shapes those functions read."""
 
+import os
 import sys
 import tempfile
 import unittest
@@ -571,6 +572,13 @@ class TestRunPost(unittest.TestCase):
     unchanged posts nothing, a swap names new + resolved."""
 
     def setUp(self):
+        # The fixture's configured agent author: the doctor
+        # posts under the deployment's configured author
+        # (DISPATCH_AGENT_AUTHOR), so the harness names one.
+        self._old_agent_author = os.environ.get(
+            "DISPATCH_AGENT_AUTHOR")
+        os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+        self.addCleanup(self._restore_agent_author)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.plans = self.root / ".plans"
@@ -585,6 +593,13 @@ class TestRunPost(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def _restore_agent_author(self):
+        if self._old_agent_author is None:
+            os.environ.pop("DISPATCH_AGENT_AUTHOR", None)
+        else:
+            os.environ["DISPATCH_AGENT_AUTHOR"] = \
+                self._old_agent_author
 
     def run_post(self, now):
         return doctor.run_post(
