@@ -1,0 +1,734 @@
+#!/usr/bin/env python3
+"""Run a named job on a venue: the unified run entry.
+
+Usage: venue-run <job-name> [--caller TAG] [--detach] [-- <job args>...]
+       venue-run <job-name> [--resume RUN_ID] [--seed] [--daemonize] [--session NAME] [--caller TAG]
+       venue-run --poll RUN_ID | --wait RUN_ID [--max SECONDS] | --sweep | --collect-stale
+       venue-run plant-git-identity --session NAME --repo ID_OR_PATH --tree SESSION_TREE [--caller TAG]
+       venue-run <job-name> --union BRANCH=SHA --union BRANCH=SHA [--check-path PATH ...] [--caller TAG] [--detach]
+       venue-run --envelope <name> [--caller TAG] [--detach]
+       venue-run --seal <job-name> --evidence TEXT | venue-run --verify-sealed <job-name>
+
+One entry over the shared runner core (sync/runner/) for
+both venue kinds. The invocation's kind — read from its
+form and its target by sync/runner/entry_dispatch.py —
+routes it, untouched, to the kind's own main, so each
+kind keeps its exact flag surface, defaults, and refusal
+forms: the Colab kind is the runner package's main (the
+thin twin's body), the local kind is this module's own
+(below, the fat twin's body). --poll exits 0 complete, 1
+failed, 3 still running; --wait the same at its bound —
+the still-running exit the two forms share, with the
+bound's default the kind's own (120 on the Colab form,
+3600 on the local form). --caller TAG (or the manifest's
+"caller" key, or $VENUE_CALLER) attributes the run to
+its thread on both forms.
+
+Colab form: sync in, execute detached, poll, pull
+results, stop the session on every exit path. --session
+NAME (or $VENUE_RUN_SESSION) pins the run to the named
+lease — it adopts that session or fails pin-unavailable,
+never a silent substitution. --daemonize fires the launch
+in its own session and returns {run_id, state:
+"daemonized", log} at once, the parent claiming the run
+record itself before spawning the child (single-flight,
+sync/runner/claims.py); --detach returns at once with
+{run_id, session, state} and the record then advances
+only when something reconciles it — --poll (one bounded
+reconcile), a later launch's --resume, or --sweep.
+plant-git-identity plants a source repo's configured git
+identity repo-locally in a session tree formed outside
+the seed path, on its own run record. Job manifest:
+adapters/colab/jobs/<name>/job.json.
+
+Local form: job dispatch to the local venue, over SSH. A
+union dispatch names at least two gate-ready constituents
+and at least one scoped check path; the dispatcher stages
+a generated constituents.json beside the job's script and
+stamps the constituents, in the order given, on the run
+record. An envelope dispatch (--envelope <name>) composes
+the jobs declared in adapters/local/jobs/<name>/
+envelope.json into ONE launch on the declaration's venue
+(budget leaf sync/runner/envelope.py; composition
+sync/runner/envelope_dispatch.py). --poll and --wait
+ATTACH to an existing run and never dispatch, wherever
+the flag sits: the attach target is a run id, or a job
+name, which attaches to that job's newest run.
+
+A job named in adapters/local/sealed-register.json is
+sealed: its script files stand in the tree only as
+<name>.sealed blobs under the runner's server-side key
+(var/sealed.key). Dispatch opens the blob in memory and
+ships the bytes; a plaintext reappearing beside a sealed
+job's manifest refuses dispatch. --seal classes a newly
+flagged job in the same movement as the flag report,
+which the register entry carries as its evidence.
+
+A local job is a manifest at adapters/local/jobs/<name>/
+job.json: {"script": "run.sh", "caller"?, "shape"?,
+"timeout_s"?, "uploads"?} — the script beside the
+manifest ships to the venue over SSH and runs detached
+in the container under ~/runs/<run_id>/. The optional
+"uploads" list names files relative to the venue root
+that ship beside the script into the run dir under their
+basenames before launch; a declared upload that is absent
+at dispatch refuses the fire, naming the file. The run
+record carries the upload basenames, never their
+contents. Detached launch here is the dispatcher's
+drop-safety form, not a channel constraint: the local
+venue's sshd admits concurrent connections, and the short
+control calls are ordinary synchronous SSH. The run's
+record is the runner's own record shape, written through
+the runner's record machinery with venue "local"; its
+terminal transition emits the runner's one run-terminal
+event, so the runs portion serves a local run beside
+every Colab run. The lease is the local venue's
+registration (sync/lease's acquire_local): the container
+is the venue — nothing is created, priced, or kept alive;
+the record names the caller and the window.
+
+Record truth is the container's: polls read the run dir
+through the lease core's tri-state reader, a finished run
+finalizes from its exit file, and even a terminal record
+face is re-derived when the exit file contradicts it —
+the record never outranks the run dir (the attach path
+lives in sync/runner/local_attach.py). Launch transport
+warmup is the dispatch's own discipline: an SSH step that
+times out retries with bounded backoff inside the same
+fire, and a refusal after the bound names the warmup,
+never the venue. Pre-dispatch validation is the one pass
+the Colab entries consume (sync/runner/manifest_shape.py's
+preflight_error), folded over this entry's seams at the
+dispatch below — a defect refuses in seconds, naming
+itself, before the lease registration or any SSH step.
+"""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _load  # noqa: E402
+
+runner = _load.sync("runner")
+for _name in runner.__all__:
+    globals()[_name] = getattr(runner, _name)
+del _name
+
+# The Colab kind's main, captured before this module's
+# own main (the unified dispatcher, below) shadows the
+# name: the loop above binds the package's main here, and
+# the dispatcher's Colab route calls it untouched.
+colab_main = main
+
+argv_mod = _load.platform_argv()
+
+# The operator surface, declared once for the unified
+# argument parser (pipeline/platform/argv.py): help is
+# generated from this declaration, and anything outside it
+# — an unknown flag, a surplus positional, a value flag
+# with no value — is a usage refusal at exit 2, never
+# silently ignored or forwarded (BT5). The four modes are
+# one mutually exclusive mode group; --detach and --caller
+# ride the dispatch mode, --max bounds the --wait mode,
+# and --union/--check-path ride the dispatch mode as
+# repeatable value flags whose occurrences the parse
+# collects in order for the union validator.
+# Declared verdict code: 3 is the still-running exit the
+# two run twins share (a --poll, or a bounded --wait, that
+# finds the run still running).
+DECL = {
+    "name": "venue-run",
+    "summary": "The local form of the unified venue-run entry: job dispatch to the local venue, over SSH. A bare job name dispatches; --poll/--wait attach to an existing run and never dispatch.",
+    "flags": {
+        "poll": {"help": "attach: one poll of an existing run (run id, or a job name's newest run)"},
+        "wait": {"help": "attach: wait for an existing run to settle"},
+        "seal": {"help": "seal a job's script files in place"},
+        "verify-sealed": {"help": "verify a sealed job's blobs against the register"},
+        "detach": {"help": "dispatch and return at once (dispatch is detached on the venue either way)"},
+        "caller": {"takes_value": True, "help": "caller tag"},
+        "union": {"takes_value": True, "repeatable": True, "help": "union dispatch constituent as BRANCH=SHA (repeatable; at least two, with at least one --check-path)"},
+        "envelope": {"takes_value": True, "help": "grouped envelope dispatch: the envelope declaration's name under adapters/local/jobs"},
+        "shards": {"takes_value": True, "help": "shard-set dispatch: submit this job as a set of N solo runs under one parent record — admitted on the venue's fragility class or on a fragile failure history for the job's family; a persistent venue with no such history refuses by name and fires whole"},
+        "refire": {"takes_value": True, "help": "shard-set re-fire: re-fire only the named parent record's incomplete shards (missing, failed, or orphaned); complete and running shards are untouched"},
+        "failure-history": {"help": "serve the failure-history reading for the named job's family on this venue: the record store's drops, failures, and orphanings in the recent window, with the derived history class the granularity price stands on"},
+        "check-path": {"takes_value": True, "repeatable": True, "help": "scoped check path for a union dispatch (repeatable)"},
+        "max": {"takes_value": True, "help": "--wait bound in seconds (default 3600)"},
+        "evidence": {"takes_value": True, "help": "the flag class and count that class a job for --seal (function only)"},
+    },
+    "positionals": [{"name": "target"}],
+    "mode_groups": [{"name": "mode", "flags": ["poll", "wait", "seal", "verify-sealed"]}],
+    "verdict_codes": {"3": "still running (--poll, or --wait at its bound)"},
+}
+
+_spec_l = importlib.util.spec_from_file_location(
+    "lease", REPO / "sync" / "lease" / "__init__.py",
+    submodule_search_locations=[str(REPO / "sync" / "lease")])
+lease = importlib.util.module_from_spec(_spec_l)
+sys.modules["lease"] = lease
+_spec_l.loader.exec_module(lease)
+local_venue = lease.local_venue
+venue_actuate = importlib.import_module("runner.venue_actuate")
+sealed = _load.sync("sealed")
+
+
+def _load_runner_leaf(name):
+    spec = importlib.util.spec_from_file_location(name, REPO / "sync" / "runner" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+manifest_shape = _load_runner_leaf("manifest_shape")
+envelope = _load_runner_leaf("envelope")
+envelope_dispatch = _load_runner_leaf("envelope_dispatch")
+shard_dispatch = _load_runner_leaf("shard_dispatch")
+local_adapter = _load_runner_leaf("local_adapter")
+local_attach = _load_runner_leaf("local_attach")
+local_seal = _load_runner_leaf("local_seal")
+entry_dispatch = _load_runner_leaf("entry_dispatch")
+JOBS = REPO / "adapters" / "local" / "jobs"
+COLAB_JOBS = REPO / "adapters" / "colab" / "jobs"
+
+
+def _fail(msg: str, code: int = 2) -> int:
+    print(f"venue-run: {msg}", file=sys.stderr)
+    return code
+
+
+def _ssh(target: dict, remote: str, input_bytes: bytes | None = None, timeout: int = 90) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        local_venue.ssh_args(REPO, target) + [remote],
+        input=input_bytes, capture_output=True, timeout=timeout)
+
+
+# Launch warmup discipline (launch-path plan, Step 3): the
+# five recorded specimens timed out on an SSH launch step
+# with the path healthy minutes later, and the record folded
+# FAILED "venue unreachable" over runs that had in fact
+# landed or would have on a retry — a launch timeout is the
+# warmup signature of a managed transport still coming up
+# (ensure_transport starts it, but its tunnel can take
+# longer than one step's bound to carry SSH), not a verdict
+# on the venue. Each step retries on a timeout with bounded
+# backoff inside the same fire; only a step that times out
+# on every attempt refuses, and its refusal names the
+# warmup. An OSError — the ssh client itself could not
+# run — is a different face and keeps the unreachable name.
+LAUNCH_ATTEMPTS = 3
+LAUNCH_BACKOFF_S = (10, 30)
+
+
+def _launch_step(step) -> tuple[str | None, bool]:
+    """Run one launch step under the warmup discipline.
+    Returns (error, timed_out): error is the step's own
+    refusal for an answered failure; timed_out marks a step
+    that timed out on every attempt. OSError propagates —
+    it is not the warmup signature."""
+    for attempt in range(LAUNCH_ATTEMPTS):
+        try:
+            return step(), False
+        except subprocess.TimeoutExpired:
+            if attempt + 1 < LAUNCH_ATTEMPTS:
+                time.sleep(LAUNCH_BACKOFF_S[min(attempt, len(LAUNCH_BACKOFF_S) - 1)])
+    return None, True
+
+
+def _launch(rec: dict, script: bytes, target: dict, uploads=()) -> str | None:
+    """The dispatch's launch seam: ship the script and launch
+    it detached on the venue; returns an error string, or
+    None on a confirmed launch. The sequence itself — the
+    steps, the warmup discipline, the marker guard, the
+    launch environment — is the local adapter's one home
+    (sync/runner/local_adapter.py); this binding hands the
+    adapter the entry's own primitives, resolved from this
+    module's globals at call time (the _ssh / _launch_step
+    bindings, with the LAUNCH_* constants _launch_step
+    reads), so the seams the envelope launch also consumes
+    stay the bindings every caller shares."""
+    adapter = local_adapter.LocalAdapter(repo=REPO, venue=local_venue)
+    receipt = adapter.launch(
+        rec, script, target, uploads,
+        ssh=lambda remote, input_bytes=None, timeout=90: _ssh(target, remote, input_bytes=input_bytes, timeout=timeout),
+        launch_step=_launch_step)
+    return None if receipt["launched"] else receipt["error"]
+
+
+# The attach path — the container-state readers, the
+# attach resolution, and the --poll/--wait route — lives in
+# the runner leaf sync/runner/local_attach.py, loaded above.
+# The bindings below keep this entry's own names for it
+# (the dispatch tail's wait, the envelope seams' wait and
+# record_target, and the attach route), each resolving the
+# leaf's seams from this module's globals at call time, so
+# a monkeypatched global is the binding the leaf calls.
+READ_BACKOFF_S = local_attach.READ_BACKOFF_S
+
+
+def _attach_seams() -> dict:
+    return {
+        "fail": _fail,
+        "repo": REPO,
+        "venue": local_venue,
+        "runs": RUNS,
+        "terminal_states": TERMINAL_STATES,
+        "load_run_record": load_run_record,
+        "finalize_local_record": finalize_local_record,
+        "newest_record_for_job": _newest_record_for_job,
+        "record_target": _record_target,
+        "rederive": _rederive,
+        "poll": _poll,
+        "wait": _wait,
+        "is_shard_parent": is_shard_parent,
+        "shard_set_state": shard_set_state,
+        "mark_terminal": mark_terminal,
+        "now": now,
+    }
+
+
+def _record_target(rec):
+    return local_attach.record_target(rec, _attach_seams())
+
+
+def _newest_record_for_job(job_name: str) -> dict | None:
+    """The attach leaf's seam-scoped form of the core
+    store's newest-for-job resolution
+    (records.newest_record_for_job): the same rule read
+    through this entry's store bindings, scoped to local
+    records — the only kind this entry's attach serves."""
+    return local_attach.newest_record_for_job(job_name, _attach_seams())
+
+
+def _poll(rec: dict, target: dict) -> dict:
+    return local_attach.poll(rec, target, _attach_seams())
+
+
+def _rederive(rec: dict, target: dict) -> dict | None:
+    return local_attach.rederive(rec, target, _attach_seams())
+
+
+def _wait(rec: dict, target: dict, max_s: int, timeout_s: int) -> int:
+    return local_attach.wait(rec, target, max_s, timeout_s, _attach_seams())
+
+
+def _union_payload(union_values, check_paths):
+    """Validate a union dispatch's parsed flag lists.
+
+    Returns None when the invocation carries no union
+    flags, (payload, None) for a valid union dispatch, or
+    (None, error) when the union form is defective. The
+    payload preserves the constituents and check paths in
+    the order given. The input seam is the unified parse's
+    repeatable-flag lists — this validator never sees raw
+    argv — and it is consulted only on the dispatch path:
+    attach and seal invocations return before it. Every
+    defect refuses before any dispatch work."""
+    if not union_values and not check_paths:
+        return None
+    constituents = []
+    for value in union_values:
+        branch, sep, sha = value.rpartition("=")
+        if (
+            not sep
+            or not branch
+            or branch.startswith(("-", "/"))
+            or branch.endswith(("/", ".lock"))
+            or ".." in branch
+            or any(ch.isspace() for ch in branch)
+            or len(sha) != 40
+            or any(ch not in "0123456789abcdefABCDEF" for ch in sha)
+        ):
+            return None, (
+                f"--union {value!r} must name BRANCH=SHA "
+                "with a full 40-hex SHA"
+            )
+        constituents.append({"branch": branch, "sha": sha})
+    checked = []
+    for value in check_paths:
+        path = Path(value)
+        if path.is_absolute() or ".." in path.parts or not value:
+            return None, f"--check-path {value!r} must be a repo-relative path"
+        checked.append(value)
+    if len(constituents) < 2:
+        return None, "union dispatch needs at least two --union BRANCH=SHA constituents"
+    if not checked:
+        return None, "union dispatch needs at least one --check-path PATH"
+    return {"constituents": constituents, "check_paths": checked}, None
+
+
+def _clone_src() -> str:
+    """The dispatching checkout's own origin URL — the union
+    gate's clone source, read at dispatch time. Dispatch
+    material only: it rides the generated constituents file
+    into the run dir and is never a tracked literal."""
+    origin = subprocess.run(
+        ["git", "-C", str(REPO), "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+    )
+    return origin.stdout.strip() if origin.returncode == 0 else ""
+
+
+def _seal_seams() -> dict:
+    """The seams the seal leaf (sync/runner/local_seal.py)
+    consumes, bound from this entry's globals at call
+    time."""
+    return {
+        "fail": _fail,
+        "jobs_dir": JOBS,
+        "repo": REPO,
+        "sealed": sealed,
+        "now": now,
+    }
+
+
+def _seal_job(job_name: str, evidence: str | None) -> int:
+    return local_seal.seal_job(job_name, evidence, _seal_seams())
+
+
+def _verify_sealed(job_name: str) -> int:
+    return local_seal.verify_sealed(job_name, _seal_seams())
+
+
+def _envelope_seams() -> dict:
+    """The seams the envelope dispatch composition consumes,
+    bound from this entry's own machinery at call time."""
+    return {
+        "fail": _fail,
+        "envelope": envelope,
+        "jobs_dir": JOBS,
+        "repo": REPO,
+        "load_manifest": load_manifest,
+        "manifest_unreadable": ManifestUnreadable,
+        "preflight_error": preflight_error,
+        "staged_uploads": manifest_shape.staged_uploads,
+        "lease": lease,
+        "sealed": sealed,
+        "save_record": save_record,
+        "claim_first_save": claim_first_save,
+        "mark_terminal": mark_terminal,
+        "now": now,
+        "record_target": _record_target,
+        "ensure_transport": local_venue.ensure_transport,
+        "ssh": _ssh,
+        "launch_step": _launch_step,
+        "wait": _wait,
+        "caller_env": os.environ.get("VENUE_CALLER"),
+    }
+
+
+def _shard_seams() -> dict:
+    """The local entry's shard seams: built by the leaf
+    (sync/runner/shard_dispatch.py, build_local_seams)
+    from this entry's primitives."""
+    return shard_dispatch.build_local_seams({
+        "fail": _fail,
+        "jobs_dir": JOBS,
+        "repo": REPO,
+        "bin_path": Path(__file__).resolve(),
+        "load_manifest": load_manifest,
+        "manifest_unreadable": ManifestUnreadable,
+        "save_record": save_record,
+        "claim_first_save": claim_first_save,
+        "mark_terminal": mark_terminal,
+        "load_run_record": load_run_record,
+        "stamp_parent": stamp_parent,
+        "is_shard_parent": is_shard_parent,
+        "terminal_states": TERMINAL_STATES,
+        "venue_fragility": venue_fragility,
+        "failure_history": lambda job, venue: store_failure_history(job=job, venue=venue),
+        "now": now,
+        "caller_env": os.environ.get("VENUE_CALLER"),
+    })
+
+
+def _dispatch_seams() -> dict:
+    """The classifier's seams, bound from this module's
+    globals at call time (the attach/envelope seam form):
+    a monkeypatched global is the binding classify reads."""
+    return {
+        "local_jobs": JOBS,
+        "colab_jobs": COLAB_JOBS,
+        "runs": RUNS,
+        "load_run_record": load_run_record,
+    }
+
+
+def main() -> int:
+    """The unified dispatcher: classify the invocation
+    (sync/runner/entry_dispatch.py) and hand it, untouched,
+    to its kind's main — the local body below, or the
+    runner package's main for the Colab kind."""
+    try:
+        kind = entry_dispatch.classify(sys.argv[1:], _dispatch_seams())
+    except entry_dispatch.VenueIndeterminate as exc:
+        return _fail(f"venue-indeterminate: {exc}")
+    return _local_main() if kind == "local" else colab_main()
+
+
+def _local_main() -> int:
+    try:
+        parsed = argv_mod.parse(DECL, sys.argv[1:])
+    except argv_mod.UsageError as exc:
+        print(str(exc), file=sys.stderr)
+        print(argv_mod.help_text(DECL), file=sys.stderr)
+        return 2
+    if "help" in parsed:
+        print(parsed["help"])
+        return 0
+    flags = parsed["flags"]
+    target_token = parsed["positionals"].get("target")
+    if flags["seal"]:
+        if target_token is None:
+            return _fail("usage: venue-run --seal <job-name> --evidence \"<flag class and count>\"")
+        return _seal_job(target_token, flags.get("evidence"))
+    if flags["verify-sealed"]:
+        if target_token is None:
+            return _fail("usage: venue-run --verify-sealed <job-name>")
+        return _verify_sealed(target_token)
+    if flags["poll"] or flags["wait"]:
+        # The attach route lives in the runner leaf
+        # (sync/runner/local_attach.py): attach, never
+        # dispatch — an invocation carrying an attach flag
+        # resolves to an existing run record or fails in
+        # the leaf; it can never fall through to the job
+        # path below, whose bare job name is the only
+        # dispatch spelling.
+        return local_attach.attach(flags, target_token, _attach_seams())
+
+    if flags.get("envelope") is not None:
+        # The envelope form names its whole dispatch; nothing rides it.
+        if target_token is not None:
+            return _fail("--envelope names the whole dispatch; a job positional does not ride it")
+        if flags["union"] or flags["check-path"]:
+            return _fail("--union does not ride an envelope dispatch")
+        return envelope_dispatch.dispatch(flags["envelope"], flags, _envelope_seams())
+
+    if flags.get("failure-history"):
+        # A reading, served from the record store alone.
+        if target_token is None:
+            return _fail("--failure-history names the job whose family history it serves")
+        print(json.dumps(
+            store_failure_history(job=target_token, venue="local"),
+            indent=2))
+        return 0
+
+    if flags.get("shards") is not None or flags.get("refire") is not None:
+        # The shard-set form rides a job dispatch; the leaf
+        # (sync/runner/shard_dispatch.py) owns the whole
+        # composition from here, including the admission
+        # price: this twin's venue class is persistent, so
+        # a set is admitted here only on a fragile failure
+        # history for the job's family.
+        if target_token is None:
+            return _fail("--shards/--refire ride a job dispatch: name the job")
+        if flags["union"] or flags["check-path"]:
+            return _fail("--union does not ride a shard-set dispatch")
+        return shard_dispatch.dispatch(target_token, flags, _shard_seams())
+
+    if target_token is None:
+        print(argv_mod.help_text(DECL), file=sys.stderr)
+        return 2
+    job_name = target_token
+    # The union form validates here, off the parse's
+    # repeatable-flag lists, before the manifest load or
+    # any other dispatch work: a defective constituent
+    # list refuses in seconds, naming itself.
+    union = _union_payload(flags["union"], flags["check-path"])
+    union_payload = None
+    if union is not None:
+        union_payload, union_error = union
+        if union_error is not None:
+            return _fail(union_error)
+    manifest_path = JOBS / job_name / "job.json"
+    if not manifest_path.exists():
+        return _fail(f"no job manifest at {manifest_path}")
+    try:
+        job = load_manifest(manifest_path)
+    except ManifestUnreadable as exc:
+        return _fail(f"no job manifest at {manifest_path}" if exc.missing else str(exc))
+    if job.get("venue") not in (None, "local"):
+        return _fail(f"job {job_name}: venue {job.get('venue')!r} is not the local venue — dispatch it on its own venue's runner")
+    script_name = job.get("script") or "run.sh"
+    script_path = manifest_path.parent / script_name
+    script_bytes = None
+    seal_entry = sealed.entry_for(sealed.load_register(REPO), job_name)
+    caller_flag = flags.get("caller")
+    claim_raw = caller_flag if caller_flag is not None else job.get("caller")
+    # Pre-dispatch validation (wall-clock plan, step 2): the
+    # one pass the Colab entries consume (manifest_shape.
+    # preflight_error), folded over this entry's seams — the
+    # script beside the manifest (a sealed job: its blob),
+    # the uploads beside it too (the loader's canonical
+    # manifest-relative form), the caller claim's
+    # registration. A defect refuses here, in seconds, before
+    # the lease registration or any SSH step; the staging
+    # rules below keep their own refusals (basenames, the
+    # sealed plaintext ban) as the staging seam's, and the
+    # pass owns presence. This entry's divergence from the
+    # Colab form: local manifests declare no transport, so
+    # there is no pin leg — the pass's transport verdict
+    # still shapes a stray declaration.
+    field_err = None
+    if "script" in job and not isinstance(job.get("script"), str):
+        field_err = f"manifest script must be a string, got {job.get('script')!r}"
+    preflight = preflight_error(
+        job,
+        script_path=(manifest_path.parent / (script_name + ".sealed")) if seal_entry is not None else script_path,
+        uploads_base=manifest_path.parent,
+        claim_error=lease.caller_claim_error(REPO, flag=claim_raw, env=os.environ.get("VENUE_CALLER")),
+        shape_error=field_err,
+        sealed_files={f["name"] for f in seal_entry["files"]} if seal_entry is not None else (),
+    )
+    if preflight:
+        return _fail(f"job {job_name}: {preflight}")
+    # Venue-state legs (venue-state mechanism, step 4): the
+    # shape's target names the venue, and its state file —
+    # read here, before the lease registration or any SSH
+    # step — carries the saturation verdict refused on below
+    # and the free fraction the share stamp sizes from. A
+    # stale or absent file refuses nothing: the surface's
+    # silence is not a verdict.
+    shape_id = job.get("shape") or "local"
+    shape_entry, target_id, _shape_target = local_venue.shape_target(REPO, shape_id)
+    venue_state = None
+    if target_id:
+        var_dir = Path(os.environ.get("VENUE_RUNNER_VAR", REPO / "var"))
+        venue_state = venue_actuate.load_state(var_dir, target_id)
+        saturation = venue_actuate.saturation_refusal(venue_state, now_epoch=time.time())
+        if saturation:
+            return _fail(f"job {job_name}: {saturation}")
+    sealed_bytes = None
+    if seal_entry is not None:
+        # A sealed job dispatches from its blobs, opened in
+        # memory under the runner's server-side key; the
+        # plaintext is never written locally. A plaintext
+        # standing beside the manifest is the gate defect
+        # state — refuse it, never dispatch it. Every
+        # register file is opened and hash-checked here,
+        # the script and the sealed uploads alike: the
+        # staging seam below ships the opened bytes for an
+        # upload the register carries, under the same
+        # verification the script has always had.
+        for f in seal_entry["files"]:
+            if (manifest_path.parent / f["name"]).exists():
+                return _fail(
+                    f"job {job_name} is sealed (sealed-register.json) but plaintext "
+                    f"{f['name']} stands beside the manifest — remove the plaintext; "
+                    "a sealed job is never dispatched from plaintext"
+                )
+        sealed_bytes = {}
+        key = sealed.load_key(REPO)
+        for f in seal_entry["files"]:
+            blob_path = manifest_path.parent / (f["name"] + ".sealed")
+            try:
+                opened = sealed.open_bytes(key, blob_path.read_bytes())
+            except sealed.SealError as exc:
+                return _fail(f"job {job_name}: {exc}")
+            if sealed.sha256_hex(opened) != f["sha256"]:
+                return _fail(f"job {job_name}: the opened {f['name']} does not match the register's hash — refusing to dispatch")
+            sealed_bytes[f["name"]] = opened
+        script_bytes = sealed_bytes.get(script_name)
+        if script_bytes is None:
+            return _fail(f"job {job_name}: the register carries no sealed script named {script_name} — refusing to dispatch")
+    uploads, stage_error = manifest_shape.staged_uploads(
+        job, manifest_dir=manifest_path.parent, venue_root=REPO, reserved={script_name},
+        sealed_bytes=sealed_bytes,
+    )
+    if stage_error is not None:
+        return _fail(f"job {job_name}: {stage_error}")
+    seen = {script_name} | {name for name, _data in uploads}
+    if union_payload is not None:
+        # The generated union file rides the launch uploads
+        # seam as its last staged file, after the preflight
+        # pass and the manifest's own uploads; a manifest
+        # upload already claiming its basename refuses.
+        if "constituents.json" in seen:
+            return _fail(f"job {job_name}: declared upload constituents.json collides with the generated union file")
+        # The clone source is dispatch material: the
+        # dispatching checkout's own origin, read at dispatch
+        # time — no tracked file names the account or the
+        # target repo. A checkout with no readable origin
+        # cannot form a union gate.
+        clone_src = _clone_src()
+        if not clone_src:
+            return _fail("union dispatch needs the dispatching checkout's origin remote as the clone source")
+        staged_payload = dict(union_payload)
+        staged_payload["clone_src"] = clone_src
+        uploads.append(
+            (
+                "constituents.json",
+                (json.dumps(staged_payload, indent=1) + "\n").encode(),
+            )
+        )
+    # Shard composition: a fire the shard-set leaf stamped
+    # through the dispatch environment carries its parent
+    # and index on the record (records.shard_stamp_from_env
+    # — one reader for the entry, the leaf, and the tests).
+    # A defective trio refuses here, before the lease or any
+    # SSH step, like every pre-dispatch defect.
+    try:
+        shard_stamp = shard_stamp_from_env(os.environ)
+    except ValueError as exc:
+        return _fail(f"job {job_name}: {exc}")
+    caller = lease.resolve_caller(REPO, flag=claim_raw, env=os.environ.get("VENUE_CALLER"))
+    shape_id = job.get("shape") or "local"
+    acquired = lease.acquire_local(REPO, shape_id, caller=caller, hours=job.get("hours"))
+    if acquired.get("action") not in ("created", "adopted"):
+        return _fail(f"local lease refused: {acquired.get('reason') or acquired.get('action')}")
+    session = acquired["record"]["session"]
+    target = _record_target(acquired["record"])
+    if target is None:
+        return _fail("no local venue target resolves for this shape (config/lease.json venue_targets.local)")
+    local_venue.ensure_transport(target)
+    run_id = f"{job_name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    rec = {"run_id": run_id, "job": job_name, "shape": shape_id, "session": session,
+           **({"target": acquired["record"]["target"]} if acquired["record"].get("target") else {}),
+           "caller": caller, "venue": "local", "state": "starting", "started_at": now(),
+           "detached_launch": True,
+           "timeout_s": int(job.get("timeout_s") or 18000)}
+    if uploads:
+        rec["uploads"] = [name for name, _data in uploads]
+    if shard_stamp is not None:
+        rec.update(shard_stamp)
+    if seal_entry is not None:
+        rec["sealed"] = True
+    if union_payload is not None:
+        rec["constituents"] = union_payload["constituents"]
+    # The share stamp: the job's parallelism share (declared
+    # cores scaled by the venue's free pid fraction) rides
+    # the record, and into the run environment as
+    # GATE_WORKERS when the state file sized it, overriding
+    # the job form's $(nproc) default where the form reads it.
+    share = venue_actuate.share_for(
+        venue_state, (shape_entry or {}).get("cores"), now_epoch=time.time()
+    )
+    rec["share"] = share
+    # Record birth is the core's claim, as on the Colab
+    # kind: the id is claimed atomically in the core store
+    # (a same-second fire of the same job suffixes rather
+    # than overwriting), and the detached_launch stamp
+    # above names the record to the standing collector.
+    run_id = claim_first_save(rec)
+    if script_bytes is None:
+        script_bytes = script_path.read_bytes()
+    err = _launch(rec, script_bytes, target, uploads)
+    if err is not None:
+        mark_terminal(rec, "failed", error=err, finished_at=now())
+        print(json.dumps({"run_id": run_id, "state": "failed", "error": err}, indent=2))
+        return 1
+    rec.update(state="running")
+    save_record(rec)
+    if flags["detach"]:
+        print(json.dumps({"run_id": run_id, "state": "running", "session": session}, indent=2))
+        return 0
+    return _wait(rec, target, int(job.get("timeout_s") or 18000), int(job.get("timeout_s") or 18000))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
