@@ -294,18 +294,34 @@ def mount(router, *, reply, body):
     router — the route list of record is ROUTES above.
     Handlers take the request alone, except the two
     payload writes, which take the decoded body (and
-    the freshness write its path handle)."""
+    the freshness write its path handle).
+
+    The handed-in reply is wrapped once, here: every
+    route's payload crosses _jsonable at this single
+    point before the shell serializes it. The builders'
+    payloads carry the datetimes assemble_state restores
+    (a catalog row's `at` stamp is the registries
+    specimen), and the shell's serializer is plain JSON
+    — a route answering unnormalized 500s on the wire
+    while its in-process form looks sound. No route can
+    skip the normalization, because no route touches
+    the raw reply."""
+
+    def serve_reply(status, payload):
+        return reply(status, _jsonable(payload))
+
     for method, pattern, name in ROUTES:
         fn = globals()[name]
         if name == "handler_detail":
-            handler = (lambda fn: lambda request: reply(
+            handler = (lambda fn: lambda request: serve_reply(
                 200, fn(request.params["handle"])))(fn)
         elif name == "register_handler":
-            handler = (lambda fn: lambda request: reply(
+            handler = (lambda fn: lambda request: serve_reply(
                 *fn(body(request))))(fn)
         elif name == "record_freshness":
-            handler = (lambda fn: lambda request: reply(
+            handler = (lambda fn: lambda request: serve_reply(
                 *fn(request.params["handle"], body(request))))(fn)
         else:
-            handler = (lambda fn: lambda request: reply(200, fn()))(fn)
+            handler = (lambda fn: lambda request: serve_reply(
+                200, fn()))(fn)
         router.add(method, pattern, handler)
