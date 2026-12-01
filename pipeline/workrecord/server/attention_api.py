@@ -36,9 +36,20 @@ their stored JSON-native form, because the measure
 collectors build fresh snapshots from JSON sources
 and compare them against the stored ones — a decoded
 datetime on the stored side reads as change on every
-pass. The builders that read stamps inside a snapshot
-parse them (the _as_dt / _presence_expiry discipline),
-so no builder needs a shape pre-decoded.
+pass. Stamps nested inside a snapshot are the
+builders' own to parse (the _as_dt / _presence_expiry
+discipline, which takes both forms), with one
+convicted exception: the capacity snapshot's own
+top-level `at`, which its writer stamps as a datetime
+(`"at": now`) and build_staffing subtracts from `now`
+unparsed, exactly as the legacy in-memory state
+carried it — assemble_state restores that one field
+(see _SHAPE_AT_KEYS). Every other shape field keeps
+the stored form: the digest workbench snapshot's `at`
+included, since its own writer stamps the ISO string,
+and the goal snapshot's nested declaration stamps,
+which the goals collector compares against the goals
+file's strings.
 
 Mount point: server/serving.py build_mount registers
 ROUTES beside the message routes (the reply/body seam
@@ -123,6 +134,37 @@ def _jsonable(value):
     return value
 
 
+# Shape payloads whose top-level `at` the assembly
+# restores as a datetime (see the module docstring):
+# the census of shape consumers found exactly one
+# field a builder treats as a datetime unparsed —
+# build_staffing's subtraction over the capacity
+# snapshot's `at`, the one flat snapshot whose writer
+# stamps a datetime object. The other flat snapshot,
+# digest_wb_snapshot, stamps its `at` as an ISO string
+# by construction and is read through _as_dt, so it is
+# deliberately not named here; the per-slug snapshots
+# carry no top-level `at` at all.
+_SHAPE_AT_KEYS = ("capacity_snapshot",)
+
+
+def _decode_shape_at(state: dict, name: str) -> None:
+    """Restore one shape payload's top-level `at` stamp
+    as a datetime, in place, when it carries the stored
+    ISO-string form. Any other payload — no `at`, a
+    non-string `at`, an unparseable one — is left in
+    its stored form."""
+    payload = state.get(name)
+    if not isinstance(payload, dict):
+        return
+    at = payload.get("at")
+    if isinstance(at, str) and _looks_like_datetime(at):
+        try:
+            payload["at"] = datetime.fromisoformat(at)
+        except ValueError:
+            pass
+
+
 def assemble_state(db_path) -> dict:
     """The state view the builders read, assembled from
     the store in parts — handlers, freshness, status,
@@ -155,11 +197,14 @@ def assemble_state(db_path) -> dict:
     state["sends"] = []
     # The decode covers the record-level parts only;
     # the shape payloads loaded above keep their stored
-    # JSON-native form (see the module docstring).
+    # JSON-native form (see the module docstring), apart
+    # from the one convicted stamp field, restored here.
     shapes = {name: state.pop(name)
               for name in att.SHAPE_KEYS if name in state}
     state = _decode(state)
     state.update(shapes)
+    for name in _SHAPE_AT_KEYS:
+        _decode_shape_at(state, name)
     return state
 
 

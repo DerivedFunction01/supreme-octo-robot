@@ -115,13 +115,16 @@ def _assemble(db_path) -> dict:
     the view the workers run over is the endpoint's,
     extended, never a second assembly. The extra rows
     ride in their stored JSON-native form too, as
-    assemble_state serves its own shape payloads."""
+    assemble_state serves its own shape payloads, with
+    the same one stamp restoration applied."""
     state = api.assemble_state(db_path)
     for name in att.list_shape_names(db_path):
         if name not in state or state[name] is None:
             row = att.get_shape(db_path, name)
             if row is not None:
                 state[name] = row["payload"]
+                if name in api._SHAPE_AT_KEYS:
+                    api._decode_shape_at(state, name)
     return state
 
 
