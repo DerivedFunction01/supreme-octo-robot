@@ -41,6 +41,7 @@ from lib.writes import files as files_mod  # noqa: E402
 from lib import registry as reg  # noqa: E402
 from lib.plans import parser as plan_parser  # noqa: E402
 
+from . import attention_api  # noqa: E402
 from . import config as cfgmod  # noqa: E402
 from . import feedcache, task_manager as _task_manager  # noqa: E402
 from . import paths as _paths  # noqa: E402
@@ -685,6 +686,26 @@ def build_mount():
     r.add("POST", "/api/goals/{slug}/status",
           lambda request: reply(200, goal_status(
               request.params["slug"], body(request))))
+
+    # -- attention (fold plan B3): the :8797 registry /
+    # freshness forms, served from the workbench
+    # attention store via server/attention_api (its
+    # ROUTES table is the route list of record).
+    r.add("GET", "/api/v1/registries",
+          lambda request: reply(200, attention_api.registries()))
+    r.add("GET", "/api/v1/glance",
+          lambda request: reply(200, attention_api.glance()))
+    r.add("GET", "/api/v1/digest",
+          lambda request: reply(200, attention_api.digest()))
+    r.add("GET", "/api/v1/handlers/{handle}",
+          lambda request: reply(200, attention_api.handler_detail(
+              request.params["handle"])))
+    r.add("POST", "/api/v1/handlers",
+          lambda request: reply(*attention_api.register_handler(
+              body(request))))
+    r.add("POST", "/api/v1/handlers/{handle}/freshness",
+          lambda request: reply(*attention_api.record_freshness(
+              request.params["handle"], body(request))))
 
     # Prime the feeds document cache from the last
     # persisted assembly BEFORE any warm-up: the first

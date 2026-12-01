@@ -29,6 +29,10 @@ Modules:
   over the dispatch substrate's store (plan §4.5/S6),
   plus the annotation anchor-context join (lib/
   annotations, landed with this step).
+- attention_api: the folded attention surface
+  (attention-system fold plan B3) — the handler
+  registry + freshness API and the digest/glance reads
+  in the :8797 payload forms, over lib/attention.
 - armed: the contract 03 armed-rows feed (the rows the
   harness's writers land in the armed directory).
 - goals: the contract 11 goal-records feed — the

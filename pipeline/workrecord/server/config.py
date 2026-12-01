@@ -124,6 +124,13 @@ DEFAULTS = {
     # first reads. Resolves against state_dir unless
     # absolute, like messages_db.
     "shapes_store_file": "shapes.db",
+    # The folded attention store (attention-system fold
+    # plan B1/B3): the workbench-owned attention dataset
+    # (lib/attention over state/attention.db), served by
+    # server/attention_api in the :8797 payload forms.
+    # attention_db resolves against state_dir unless
+    # absolute, like messages_db.
+    "attention_db": "attention.db",
     # The assembled feeds document's freshness bound
     # (server/assemble, the lazy restore):
     # the document serves from its TTL store for this
@@ -365,6 +372,14 @@ def shapes_store_path(cfg: dict) -> Path:
     (server/shapestore): state_dir/shapes_store_file
     unless the key is absolute."""
     p = Path(cfg["shapes_store_file"])
+    return p if p.is_absolute() else state_dir(cfg) / p
+
+
+def attention_store_path(cfg: dict) -> Path:
+    """The folded attention store (lib/attention,
+    served by server/attention_api): state_dir/
+    attention_db unless the key is absolute."""
+    p = Path(cfg["attention_db"])
     return p if p.is_absolute() else state_dir(cfg) / p
 
 

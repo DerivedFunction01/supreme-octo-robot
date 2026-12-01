@@ -1,0 +1,256 @@
+"""Attention API: the folded registry/freshness surface.
+
+One slice of the companion server (attention-system fold
+plan B2/B3): the handler registry + freshness API and
+the digest/glance reads, re-homed from the :8797
+attention service to the workbench, serving the same
+payload forms the :8797 service serves today:
+
+- GET  /api/v1/registries
+- GET  /api/v1/glance
+- GET  /api/v1/digest
+- GET  /api/v1/handlers/{handle}
+- POST /api/v1/handlers                    {handle, label, thread_id}
+- POST /api/v1/handlers/{handle}/freshness {verdict, binding_state,
+  bound_chat, seat_chat, last_evidence, declaration_age_days, cause}
+
+All store access goes through lib/attention — this
+module holds no SQL (the one-mutation-path rule, SPEC
+§1.1). Payload construction delegates to the attention
+read-model builders and the registry/freshness writers
+over a state view assembled from the store, so the
+served forms are the :8797 forms by construction; the
+writers' validation (the freshness vocabulary refusal
+included) is theirs, and their typed refusals cross
+this seam as ApiError with the status and field errors
+intact.
+
+The store itself never decodes on read (census B1):
+records ride as ISO strings. The builders, like the
+:8797 service's in-memory state, do datetime arithmetic
+over them, so the assembled view restores datetimes
+with the attstore load heuristic, replicated here at
+the serve seam only.
+
+Mount point: server/serving.py build_mount registers
+ROUTES beside the message routes (the reply/body seam
+there); the route handlers below take plain values, so
+the table is also directly callable in tests.
+"""
+
+from datetime import datetime
+
+from attention.errors import AppError
+from attention.services.reads import derive, digest as digest_mod, model
+from attention.services.waits import facts
+from attention.services.writes import freshness, writes
+from attention.settings import Settings
+
+from lib import attention as att
+
+from . import config as cfgmod
+from .common import CFG, ApiError
+
+ATTN_DB = cfgmod.attention_store_path(CFG)
+
+# The route table serving.build_mount registers, in the
+# :8797 table's relative order for these routes.
+ROUTES = (
+    ("GET", "/api/v1/registries", "registries"),
+    ("GET", "/api/v1/glance", "glance"),
+    ("GET", "/api/v1/digest", "digest"),
+    ("GET", "/api/v1/handlers/{handle}", "handler_detail"),
+    ("POST", "/api/v1/handlers", "register_handler"),
+    ("POST", "/api/v1/handlers/{handle}/freshness", "record_freshness"),
+)
+
+# State keys the builders index directly; an absent
+# store row serves the empty form, as a fresh :8797
+# state's skeleton does.
+def _state_defaults() -> dict:
+    return {
+        "programmes": [], "rules": [], "status_codes": [],
+        "fields": [], "wait_classes": [], "templates": [],
+        "item_kinds": [], "action_rules": [],
+        "handler_status": {}, "handler_freshness": {},
+        "owner_actions": [], "waits": [], "action_log": [],
+        "verifications": [], "muted": [], "allowlist": [],
+        "armed_rows": [], "source_health": {},
+        "staffing_rows": {}, "digest_assembly": None,
+        "presence": {"mode": "active", "expires_at": None,
+                     "expectation": ""},
+    }
+
+
+def _looks_like_datetime(value: str) -> bool:
+    return len(value) >= 19 and value[4] == "-" and value[10] == "T"
+
+
+def _decode(value):
+    """Restore datetimes from ISO strings — the attstore
+    load heuristic, replicated at this serve seam (the
+    store's own reads stay decode-free, census B1)."""
+    if isinstance(value, dict):
+        return {key: _decode(val) for key, val in value.items()}
+    if isinstance(value, list):
+        return [_decode(val) for val in value]
+    if isinstance(value, str) and _looks_like_datetime(value):
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return value
+    return value
+
+
+def _jsonable(value):
+    """The served-JSON normalization (the :8797 shell's):
+    datetimes ride as ISO strings."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: _jsonable(val) for key, val in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(val) for val in value]
+    return value
+
+
+def assemble_state(db_path) -> dict:
+    """The state view the builders read, assembled from
+    the store in parts — handlers, freshness, status,
+    catalogs, programmes, items (live and archived; the
+    builders filter), shapes, kv, and the owner-action
+    audit. Sends are excluded per plan A2: the view
+    carries the empty list the builders expect."""
+    state = _state_defaults()
+    state["handlers"] = att.list_handlers(db_path)
+    state["handler_freshness"] = att.list_handler_freshness(db_path)
+    state["handler_status"] = att.list_handler_status(db_path)
+    for kind in att.CATALOG_KINDS:
+        rows = att.list_catalog(db_path, kind)
+        if rows:
+            state[kind] = rows
+    state["items"] = [
+        {k: v for k, v in item.items()
+         if k not in ("archived", "archived_at", "version")}
+        for item in att.list_items(db_path, include_archived=True)
+    ]
+    state["owner_actions"] = att.list_owner_actions(db_path)
+    for name in att.SHAPE_KEYS:
+        row = att.get_shape(db_path, name)
+        if row is not None:
+            state[name] = row["payload"]
+    for key in att.KV_KEYS:
+        value = att.get_kv(db_path, key)
+        if value is not None:
+            state[key] = value
+    state["sends"] = []
+    return _decode(state)
+
+
+def _push_facts(state, now):
+    """The push facts the read routes serve: the digest
+    assembly's stored derivation when one has landed,
+    derived live only before the first assembly — the
+    :8797 digest route's own fallback discipline."""
+    stored = (state.get("digest_assembly") or {}).get("push_facts")
+    if stored is not None:
+        return stored
+    return facts.derive_push_facts(state, now)
+
+
+def _api_error(exc: AppError) -> ApiError:
+    extra = {}
+    field_errors = getattr(exc, "field_errors", None)
+    if field_errors is not None:
+        extra["field_errors"] = field_errors
+    return ApiError(exc.status, exc.message, **extra)
+
+
+def _now(now):
+    return now if now is not None else datetime.now().astimezone()
+
+
+# -- reads -------------------------------------------------
+
+
+def registries(db_path=None, *, now=None) -> dict:
+    """GET /api/v1/registries: handlers + the freshness
+    registry, in the :8797 build_registries form."""
+    state = assemble_state(db_path or ATTN_DB)
+    return model.build_registries(state, _now(now))
+
+
+def glance(db_path=None, *, now=None, settings=None) -> dict:
+    """GET /api/v1/glance, over the assembled state."""
+    state = assemble_state(db_path or ATTN_DB)
+    now = _now(now)
+    return model.build_glance(
+        state, settings or Settings(), now, _push_facts(state, now))
+
+
+def digest(db_path=None, *, now=None, settings=None) -> dict:
+    """GET /api/v1/digest: the stored digest_assembly
+    shape's payload when one has landed; before the
+    first assembly, built live by the same builder the
+    :8797 route falls back to."""
+    state = assemble_state(db_path or ATTN_DB)
+    record = state.get("digest_assembly") or {}
+    if record.get("payload"):
+        return record["payload"]
+    now = _now(now)
+    push_facts = facts.derive_push_facts(state, now)
+    return digest_mod.build_digest(
+        state, settings or Settings(), now, push_facts)
+
+
+def handler_detail(handle, db_path=None, *, now=None,
+                   settings=None) -> dict:
+    """GET /api/v1/handlers/{handle}: the handler detail
+    view (the reconciler's evidence read)."""
+    state = assemble_state(db_path or ATTN_DB)
+    now = _now(now)
+    settings = settings or Settings()
+    derived = derive.derive_for(state, settings, handle, now)
+    view = model.build_handler(
+        state, settings, now, handle, derived,
+        _push_facts(state, now))
+    if view is None:
+        raise ApiError(404, "No such handler.")
+    return view
+
+
+# -- writes ------------------------------------------------
+
+
+def register_handler(payload, db_path=None):
+    """POST /api/v1/handlers {handle, label, thread_id}:
+    the registry write, 201 with the stored handler row
+    in the :8797 register_handler form."""
+    db_path = db_path or ATTN_DB
+    state = assemble_state(db_path)
+    try:
+        entry = writes.register_handler(state, payload)
+    except AppError as exc:
+        raise _api_error(exc) from exc
+    att.put_handler(db_path, _jsonable(entry))
+    return 201, _jsonable(entry)
+
+
+def record_freshness(handle, payload, db_path=None, *, now=None):
+    """POST /api/v1/handlers/{handle}/freshness: the
+    composed verdict record, validated against the
+    served freshness registry's vocabularies (a verdict,
+    binding state, or cause outside it refuses, as does
+    retired-with-cause carrying no cause), stored
+    verbatim with last_reconcile_at stamped here. 201
+    with the :8797 acknowledgement form."""
+    db_path = db_path or ATTN_DB
+    now = _now(now)
+    state = assemble_state(db_path)
+    try:
+        result = freshness.record_freshness(state, handle, payload, now)
+    except AppError as exc:
+        raise _api_error(exc) from exc
+    record = state["handler_freshness"][handle]
+    att.put_handler_freshness(db_path, handle, _jsonable(record))
+    return 201, result
