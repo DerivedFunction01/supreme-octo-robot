@@ -28,9 +28,17 @@ intact.
 The store itself never decodes on read (census B1):
 records ride as ISO strings. The builders, like the
 :8797 service's in-memory state, do datetime arithmetic
-over them, so the assembled view restores datetimes
-with the attstore load heuristic, replicated here at
-the serve seam only.
+over the record-level parts, so the assembled view
+restores datetimes there with the attstore load
+heuristic, replicated here at the serve seam only.
+Shape payloads are the exception: they round-trip in
+their stored JSON-native form, because the measure
+collectors build fresh snapshots from JSON sources
+and compare them against the stored ones — a decoded
+datetime on the stored side reads as change on every
+pass. The builders that read stamps inside a snapshot
+parse them (the _as_dt / _presence_expiry discipline),
+so no builder needs a shape pre-decoded.
 
 Mount point: server/serving.py build_mount registers
 ROUTES beside the message routes (the reply/body seam
@@ -145,7 +153,14 @@ def assemble_state(db_path) -> dict:
         if value is not None:
             state[key] = value
     state["sends"] = []
-    return _decode(state)
+    # The decode covers the record-level parts only;
+    # the shape payloads loaded above keep their stored
+    # JSON-native form (see the module docstring).
+    shapes = {name: state.pop(name)
+              for name in att.SHAPE_KEYS if name in state}
+    state = _decode(state)
+    state.update(shapes)
+    return state
 
 
 def _push_facts(state, now):

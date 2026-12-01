@@ -113,13 +113,15 @@ def _assemble(db_path) -> dict:
     """The B3 state view, plus any shape row the B1
     SHAPE_KEYS list does not name (frontier_snapshot):
     the view the workers run over is the endpoint's,
-    extended, never a second assembly."""
+    extended, never a second assembly. The extra rows
+    ride in their stored JSON-native form too, as
+    assemble_state serves its own shape payloads."""
     state = api.assemble_state(db_path)
     for name in att.list_shape_names(db_path):
         if name not in state or state[name] is None:
             row = att.get_shape(db_path, name)
             if row is not None:
-                state[name] = api._decode(row["payload"])
+                state[name] = row["payload"]
     return state
 
 
