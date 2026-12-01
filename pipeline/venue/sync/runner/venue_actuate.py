@@ -19,6 +19,15 @@ leaf turns verdicts into the mechanism's three acts:
   licensed only by a verified-empty table: a reap that
   leaves a survivor never writes the exit file and never
   settles the record.
+- Hold on a fresh heartbeat: a run whose record declares
+  a heartbeat (the manifest's declaration, stamped on the
+  record at launch) is checked before any signal — the
+  payload stats the file in the run's own directories,
+  and a heartbeat inside its freshness window holds the
+  reap: the payload is alive by its own proof, the entry
+  stamps the record's heartbeat_at / last_evidence_at
+  from the reading, and nothing settles. The Colab leg's
+  form (colab_actuate), ported here verbatim in substance.
 - Saturation refusal: a fresh state file reading
   "saturated" refuses a new dispatch to that venue, naming
   the state; a stale or absent file refuses nothing — a
@@ -55,6 +64,14 @@ STATE_FRESH_S = 360
 # The TERM grace inside the reap payload before the KILL:
 # the reconciliation charter's ~8 s.
 TERM_GRACE_S = 8
+
+# A declared heartbeat's default freshness window when the
+# manifest names no window of its own: the classifier's
+# grace (venue_classify.GRACE_S) — a payload proving life
+# at least once per grace period is never the frozen tree
+# the wedged verdict describes. The Colab leg's constant
+# (colab_actuate.HEARTBEAT_DEFAULT_MAX_AGE_S), mirrored.
+HEARTBEAT_DEFAULT_MAX_AGE_S = 600
 
 
 def load_state(var_dir, venue):
@@ -304,6 +321,9 @@ RUN_ID = __RUN_ID__
 ROOT_PID = __ROOT_PID__
 TERM_GRACE_S = __TERM_GRACE_S__
 REAP_EXIT = __REAP_EXIT__
+REMOTE_OUT = __REMOTE_OUT__
+HEARTBEAT_NAME = __HEARTBEAT_NAME__
+HEARTBEAT_MAX_AGE_S = __HEARTBEAT_MAX_AGE_S__
 
 
 def read_table():
@@ -388,6 +408,54 @@ def matching(procs, root_pid, run_dir, pgid, exclude):
     return sorted(matched - excluded)
 
 
+def heartbeat_reading(run_dir):
+    # The freshest mtime of the run's declared heartbeat
+    # across its own directories, and the progress the
+    # freshest file carries when it parses as JSON with a
+    # numeric progress/count field — or (None, None) when
+    # the job declares none or no heartbeat stands. The
+    # payload rewrites the file on its own cadence through
+    # stretches where it produces no output and burns no
+    # CPU, so its freshness — read here, venue-side, at
+    # the moment of the kill — is the life evidence the
+    # CPU samples cannot see. The progress is evidence
+    # only: the hold below keys on the mtime alone.
+    if not HEARTBEAT_NAME:
+        return None, None
+    scope = [run_dir]
+    if REMOTE_OUT:
+        out = REMOTE_OUT if os.path.isabs(REMOTE_OUT) else str(Path.home() / REMOTE_OUT)
+        if out != run_dir:
+            scope.append(out)
+    freshest = None
+    freshest_path = None
+    for d in scope:
+        p = os.path.join(d, HEARTBEAT_NAME)
+        try:
+            m = os.path.getmtime(p)
+        except OSError:
+            continue
+        if freshest is None or m > freshest:
+            freshest, freshest_path = m, p
+    progress = None
+    if freshest_path is not None:
+        try:
+            data = json.loads(Path(freshest_path).read_text(errors="replace"))
+        except (OSError, ValueError):
+            data = None
+        if isinstance(data, bool):
+            data = None
+        if isinstance(data, (int, float)):
+            progress = data
+        elif isinstance(data, dict):
+            for key in ("progress", "count", "decided", "completed"):
+                value = data.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    progress = value
+                    break
+    return freshest, progress
+
+
 def signal_all(pids, sig):
     sent = []
     for pid in pids:
@@ -406,6 +474,30 @@ def main():
     root_entry = procs.get(ROOT_PID) if ROOT_PID is not None else None
     root_pgid = root_entry.get("pgid") if root_entry else None
     matched = matching(procs, ROOT_PID, run_dir, root_pgid, exclude)
+    hb_mtime, hb_progress = heartbeat_reading(run_dir)
+    if hb_mtime is not None and time.time() - hb_mtime <= HEARTBEAT_MAX_AGE_S:
+        # The payload proved life venue-side at the moment
+        # of the kill: its declared heartbeat stands fresh
+        # inside its window. Signal nothing; the verdict
+        # names the hold and the reading, and the entry
+        # stamps the record's evidence clocks from it.
+        verdict = {
+            "run_id": RUN_ID,
+            "root_pid": ROOT_PID,
+            "matched": matched,
+            "termed": [],
+            "killed": [],
+            "survivors": matched,
+            "verified_gone": False,
+            "exit_code": None,
+            "exit_written": False,
+            "held_heartbeat": True,
+            "heartbeat_mtime": hb_mtime,
+        }
+        if hb_progress is not None:
+            verdict["heartbeat_progress"] = hb_progress
+        print("REAPJ " + json.dumps(verdict))
+        return
     termed = signal_all(matched, signal.SIGTERM)
     deadline = time.time() + TERM_GRACE_S
     left = matching(read_table(), ROOT_PID, run_dir, root_pgid, exclude)
@@ -450,19 +542,34 @@ main()
 """
 
 
-def build_reap_command(run_id: str, root_pid) -> str:
+def build_reap_command(
+    run_id: str, root_pid, *, heartbeat=None, heartbeat_max_age_s=None, remote_out=None
+) -> str:
     """The single SSH exec payload for one reap: sweep the
     run's whole match (tree, process group, run-dir name)
     with TERM, wait the grace, KILL the survivors, verify
     the table empty, and only then write the exit file.
     The run id and root pid are embedded as literals (the
     sampler payload's form); the run id is a dispatcher-
-    minted name, never free text."""
+    minted name, never free text. The run's heartbeat
+    declaration rides the same way (the record's stamped
+    basename and its freshness window — the classifier's
+    grace when the manifest declares no window of its
+    own): the payload stats the heartbeat before it
+    signals anything, and a fresh one holds the reap. A
+    local record carries no remote_out today (the local
+    job's own dir is its run dir); the scope leg stands
+    for a record that ever carries one, resolved
+    venue-side exactly as the Colab payload resolves its."""
+    window = heartbeat_max_age_s if heartbeat_max_age_s else HEARTBEAT_DEFAULT_MAX_AGE_S
     script = (
         _REAP_SCRIPT.replace("__RUN_ID__", json.dumps(str(run_id)))
         .replace("__ROOT_PID__", json.dumps(root_pid))
         .replace("__TERM_GRACE_S__", str(TERM_GRACE_S))
         .replace("__REAP_EXIT__", str(REAP_EXIT_CODE))
+        .replace("__REMOTE_OUT__", json.dumps(str(remote_out or "")))
+        .replace("__HEARTBEAT_NAME__", json.dumps(str(heartbeat or "")))
+        .replace("__HEARTBEAT_MAX_AGE_S__", str(int(window)))
     )
     return "python3 - <<'VENUE_REAP_EOF'\n" + script + "VENUE_REAP_EOF\n"
 

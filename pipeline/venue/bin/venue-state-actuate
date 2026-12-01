@@ -29,7 +29,14 @@ reap over the venue's own channel:
   survivors, and writes the exit file (143) only after
   verifying no process still names the run dir. A
   verified reap settles the record through the runner's
-  shared local finalize — the poll path's own seam.
+  shared local finalize — the poll path's own seam. A
+  run whose record declares a heartbeat is checked by
+  the payload before any signal: a heartbeat fresh
+  inside its window holds the reap, the pass stamps the
+  record's heartbeat_at / last_evidence_at (and its
+  heartbeat_progress, when the reading carries one)
+  from the payload's reading, and nothing settles — the
+  Colab leg's hold, on this venue's own channel.
 - Colab (sync/runner/colab_actuate.py): the decisions
   read pidless (a Colab state file carries no process
   table); the reap is an in-session payload through the
@@ -58,6 +65,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -114,15 +122,26 @@ def _load_runner_modules():
     }
 
 
-def _execute_reap(mods, local_venue, repo, target, decision):
+def _execute_reap(mods, local_venue, repo, target, decision, rec=None):
     """Run one reap payload and return its parsed verdict,
     or None when the exec never produced one (transport
-    down, timeout, unparseable output)."""
+    down, timeout, unparseable output). The record's
+    heartbeat declaration rides into the payload (the
+    Colab leg's write_reap_payload form: rec.get reads,
+    stamped on the record at launch) — the payload stats
+    it venue-side before it signals anything."""
     if not local_venue.ensure_transport(target):
         return None
+    rec = rec or {}
     args = local_venue.ssh_args(repo, target)
     args.append(
-        mods["actuate"].build_reap_command(decision["run_id"], decision["root_pid"])
+        mods["actuate"].build_reap_command(
+            decision["run_id"],
+            decision["root_pid"],
+            heartbeat=rec.get("heartbeat"),
+            heartbeat_max_age_s=rec.get("heartbeat_max_age_s"),
+            remote_out=rec.get("remote_out"),
+        )
     )
     try:
         proc = subprocess.run(
@@ -168,6 +187,36 @@ def _settle(mods, decision, exit_code):
     return state
 
 
+def _hold_heartbeat(mods, decision, parsed):
+    """Bookkeep one heartbeat-held reap: the payload
+    proved life venue-side at the moment of the kill, so
+    nothing settles — the proof stamps the record's
+    evidence clocks (heartbeat_at from the payload's own
+    mtime reading, last_evidence_at at the pass's now,
+    and heartbeat_progress when the reading carried the
+    payload's progress), so the next samples read the run
+    advancing and the frozen-evidence verdict clears on
+    its own. The Colab pass's bookkeeping
+    (colab_actuate.pass_session), on the local record.
+    Returns False when the record already stands terminal
+    (settled elsewhere between the state write and this
+    pass) — the pass then reports it already-terminal,
+    like the settle leg."""
+    rec = mods["records"].load_run_record(decision["run_id"])
+    if rec is None or rec.get("state") in mods["records"].TERMINAL_STATES:
+        return False
+    mtime = parsed.get("heartbeat_mtime")
+    if mtime is not None:
+        rec["heartbeat_at"] = datetime.fromtimestamp(
+            float(mtime), tz=timezone.utc
+        ).isoformat()
+    if parsed.get("heartbeat_progress") is not None:
+        rec["heartbeat_progress"] = parsed["heartbeat_progress"]
+    rec["last_evidence_at"] = mods["foundation"].now()
+    mods["records"].save_record(rec)
+    return True
+
+
 def _pass_target(target_id, target, repo, var_dir, mods, local_venue) -> dict:
     """Act on one target's state file. Returns the pass's
     report line. Raises on this tool's own defects."""
@@ -186,7 +235,19 @@ def _pass_target(target_id, target, repo, var_dir, mods, local_venue) -> dict:
     decisions = actuate.reap_decisions(state, records_by_run_id, now_epoch=time.time())
     results = []
     for decision in decisions:
-        parsed = _execute_reap(mods, local_venue, repo, target, decision)
+        rec = records_by_run_id.get(decision["run_id"]) or {}
+        parsed = _execute_reap(mods, local_venue, repo, target, decision, rec)
+        if parsed and parsed.get("held_heartbeat"):
+            held = _hold_heartbeat(mods, decision, parsed)
+            results.append(
+                {
+                    "run_id": decision["run_id"],
+                    "action": "reap-held-heartbeat" if held else "already-terminal",
+                    "reason": decision["reason"],
+                    "heartbeat_mtime": parsed.get("heartbeat_mtime"),
+                }
+            )
+            continue
         action, detail = actuate.settle_action(parsed)
         if action == "settle":
             settled = _settle(mods, decision, detail)

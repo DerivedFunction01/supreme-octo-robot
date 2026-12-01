@@ -688,11 +688,19 @@ def _local_main() -> int:
         return _fail("no local venue target resolves for this shape (config/lease.json venue_targets.local)")
     local_venue.ensure_transport(target)
     run_id = f"{job_name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    # The record carries the job's own bounds from birth:
+    # its timeout (the classifier's and the actuator's
+    # timeout legs read the record) and its heartbeat
+    # declaration (the actuator's pre-kill life check reads
+    # it) — the Colab launch's stamp (execute.py), on this
+    # venue's record birth.
     rec = {"run_id": run_id, "job": job_name, "shape": shape_id, "session": session,
            **({"target": acquired["record"]["target"]} if acquired["record"].get("target") else {}),
            "caller": caller, "venue": "local", "state": "starting", "started_at": now(),
            "detached_launch": True,
-           "timeout_s": int(job.get("timeout_s") or 18000)}
+           "timeout_s": int(job.get("timeout_s") or 18000),
+           "heartbeat": manifest_shape.heartbeat_of(job),
+           "heartbeat_max_age_s": manifest_shape.heartbeat_max_age_of(job)}
     if uploads:
         rec["uploads"] = [name for name, _data in uploads]
     if shard_stamp is not None:
