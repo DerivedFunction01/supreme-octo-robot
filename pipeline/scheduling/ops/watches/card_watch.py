@@ -184,16 +184,17 @@ STATE_FILE_ENV = "CARD_WATCH_STATE_FILE"
 
 def default_store():
     """The production attention store for a pass: the
-    attention package's AttentionStateStore over the live
-    attention state file — CARD_WATCH_STATE_FILE when set,
-    else the registry var dir's `state.json` (the migrated
-    store's filename at its pin, in its mega var home)."""
-    from registry import paths as registry_paths
-    from attention.infra import attstore
+    watcher core's WorkbenchStore over the folded
+    attention store (lib/attention over attention.db) —
+    CARD_WATCH_STATE_FILE when set (the env seam's name
+    predates the fold; what it names is the store file),
+    else the workbench store home,
+    pipeline/workrecord/state/attention.db."""
+    from registry.cards.cardwatch import WorkbenchStore
 
     path = os.environ.get(STATE_FILE_ENV) or os.path.join(
-        registry_paths.VAR_DIR, "state.json")
-    return attstore.AttentionStateStore(path)
+        PIPELINE_ROOT, "workrecord", "state", "attention.db")
+    return WorkbenchStore(path)
 
 
 def _parse_now(now):

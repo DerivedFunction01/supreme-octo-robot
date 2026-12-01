@@ -26,6 +26,7 @@ CONFIG_LIVE = os.path.join(PACKAGE_DIR, "config.json")
 VAR_DIR = os.path.join(PACKAGE_DIR, "var")
 
 # The by-path loads the registry performs.
+WORKRECORD_ROOT = os.path.join(PIPELINE_ROOT, "workrecord")
 PLATFORM_WRITER = os.path.join(PIPELINE_ROOT, "platform", "writer.py")
 PLATFORM_ARGV = os.path.join(PIPELINE_ROOT, "platform", "argv.py")
 SCHEDULING_REGISTRY = os.path.join(

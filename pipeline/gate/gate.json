@@ -247,17 +247,7 @@
     {
      "kind": "bridge watch \u2014 the card watch reads the registry card store and the attention store to post card updates, by design",
      "path": "pipeline/scheduling/ops/watches/card_watch.py",
-     "root": "attention"
-    },
-    {
-     "kind": "bridge watch \u2014 the card watch reads the registry card store and the attention store to post card updates, by design",
-     "path": "pipeline/scheduling/ops/watches/card_watch.py",
      "root": "registry"
-    },
-    {
-     "kind": "bridge watch \u2014 the card watch reads the registry card store and the attention store to post card updates, by design",
-     "path": "pipeline/scheduling/ops/watches/local_test_defects.py",
-     "root": "attention"
     },
     {
      "kind": "ledger/outbox composition \u2014 scheduling consumes the dispatch ledger and outbox by design; dispatch is their one home (tests mirror the seam)",
@@ -309,7 +299,6 @@
      "path": "pipeline/scheduling/tests/test_outbox.py",
      "root": "dispatch"
     },
-    
     {
      "kind": "stdlib platform module \u2014 the venue payload's own system probe; not the pipeline package (the component's stated name-collision limit)",
      "path": "pipeline/venue/adapters/colab/jobs/greenfield-ci-freshverdict-hello/hello-wrap.py",
@@ -360,7 +349,6 @@
      "path": "pipeline/venue/adapters/colab/jobs/greenfield-ci-valuation-hello/valuation-hello-wrap.py",
      "root": "platform"
     },
-    
     {
      "kind": "stdlib platform module \u2014 the venue payload's own system probe; not the pipeline package (the component's stated name-collision limit)",
      "path": "pipeline/venue/adapters/colab/jobs/workhorse-rollover-touch/hello.py",
@@ -380,11 +368,6 @@
      "kind": "aggregation seam \u2014 the workbench reads the surfaces' served models by design; it is the unified viewer, and its tests and fixtures mirror the seams they exercise",
      "path": "pipeline/workrecord/lib/writes/files.py",
      "root": "evaluation"
-    },
-    {
-     "kind": "aggregation seam \u2014 the workbench reads the surfaces' served models by design; it is the unified viewer, and its tests and fixtures mirror the seams they exercise",
-     "path": "pipeline/workrecord/server/assemble/documents.py",
-     "root": "attention"
     },
     {
      "kind": "aggregation seam \u2014 the workbench reads the surfaces' served models by design; it is the unified viewer, and its tests and fixtures mirror the seams they exercise",
@@ -452,8 +435,18 @@
      "root": "evaluation"
     },
     {
-     "kind": "actuation seam \u2014 the derivative watcher posts its replacement and commission orders as attention items through the attention store's own ingest service, by design (the programme watcher's S8 actuation form); the import sits inside the poster seam only",
-     "path": "pipeline/scheduling/bin/derivative-watcher",
+     "kind": "fold seam \u2014 the workbench hosts the folded attention system (attention-system fold plan): the endpoint, the workers and the posting seam run the legacy attention services over the folded store until the A2 teardown removes them, by design",
+     "path": "pipeline/workrecord/server/attention_api.py",
+     "root": "attention"
+    },
+    {
+     "kind": "fold seam \u2014 the workbench hosts the folded attention system (attention-system fold plan): the endpoint, the workers and the posting seam run the legacy attention services over the folded store until the A2 teardown removes them, by design",
+     "path": "pipeline/workrecord/server/attention_workers.py",
+     "root": "attention"
+    },
+    {
+     "kind": "fold seam \u2014 the workbench hosts the folded attention system (attention-system fold plan): the endpoint, the workers and the posting seam run the legacy attention services over the folded store until the A2 teardown removes them, by design",
+     "path": "pipeline/workrecord/lib/attention/posting.py",
      "root": "attention"
     }
    ],

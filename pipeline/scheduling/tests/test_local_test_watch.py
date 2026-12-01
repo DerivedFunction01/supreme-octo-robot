@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import unittest
 
@@ -661,22 +662,31 @@ class DefectRoutingCase(unittest.TestCase):
 class DefectStorePosterCase(unittest.TestCase):
     """The production poster seam over a scratch attention
     store: ingest validation, dedupe, and the disposition
-    verb's resolve — never the live store."""
+    verb's resolve — never the live store. The scratch
+    store is the folded form (lib/attention over a temp
+    attention.db), seeded by the one-time migration of a
+    fixture state carrying the one registered handler the
+    poster posts under."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.store_path = os.path.join(self.tmp, "attention.json")
+        self.store_path = os.path.join(self.tmp, "attention.db")
         self.old_env = os.environ.get(
             watch.defects.ATTENTION_STATE_ENV)
         os.environ[watch.defects.ATTENTION_STATE_ENV] = \
             self.store_path
-        # Seed the scratch store with the one registered
-        # handler the poster posts under.
-        attstore, _ingest = watch.defects._load_attention(watch.REPO)
-        store = attstore.AttentionStateStore(self.store_path)
-        state = store.load_state()
-        state["handlers"] = [{"handle": "main"}]
-        store.save_state(state)
+        import json as _json
+        source = os.path.join(self.tmp, "attention-state.json")
+        with open(source, "w", encoding="utf-8") as fh:
+            _json.dump({"handlers": [{"handle": "main"}],
+                        "items": []}, fh)
+        sys.path.insert(0, os.path.join(
+            os.path.dirname(watch.REPO), "workrecord"))
+        try:
+            from lib.attention import migrate as _migrate
+        finally:
+            sys.path.pop(0)
+        _migrate.migrate(source, self.store_path)
 
     def tearDown(self):
         if self.old_env is None:
@@ -693,9 +703,13 @@ class DefectStorePosterCase(unittest.TestCase):
             "strict", 3, "1.0", "2026-11-18T10:00:00Z")
 
     def load_items(self):
-        attstore, _ingest = watch.defects._load_attention(watch.REPO)
-        store = attstore.AttentionStateStore(self.store_path)
-        return store.load_state()["items"]
+        sys.path.insert(0, os.path.join(
+            os.path.dirname(watch.REPO), "workrecord"))
+        try:
+            from lib import attention as _att
+        finally:
+            sys.path.pop(0)
+        return _att.list_items(self.store_path, include_archived=True)
 
     def test_poster_posts_once_and_resolver_resolves(self):
         poster = watch.defects.default_item_poster(watch.REPO)

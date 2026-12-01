@@ -28,11 +28,6 @@
 #                  it explicitly, so a supervisor-run
 #                  install lands in the owner's home,
 #                  not the service's)
-#   ATTENTION_DATA the migrated attention store's path,
-#                  $ROOT/pipeline/platform/var/
-#                  attention-state.json — a seam of the
-#                  platform's own layout, derived from
-#                  ROOT like every other value
 # That derivation is what retires the old freeze-act
 # objection to ladder-side rendering: no value is a
 # freeze-time literal, so a render made at any time from
@@ -104,7 +99,6 @@ fi
     exit 1
 }
 : "${HOME:?install-units: HOME is not set}"
-ATTENTION_DATA="$ROOT/pipeline/platform/var/attention-state.json"
 
 # Argument surface, declared once and parsed by the
 # unified argv contract's bash adapter (contract home:
@@ -138,14 +132,14 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # unit list is read from the same generation, so the
 # spec file is the only table.
 "$PYTHON" - "$SPEC" "$OPS_DIR" "$SCRATCH" \
-    "$ROOT" "$PYTHON" "$HOME" "$ATTENTION_DATA" <<'PY'
+    "$ROOT" "$PYTHON" "$HOME" <<'PY'
 import json
 import os
 import sys
 
 spec_path, ops_dir, scratch = sys.argv[1:4]
-values = dict(zip(("ROOT", "PYTHON", "HOME",
-                   "ATTENTION_DATA"), sys.argv[4:8]))
+values = dict(zip(("ROOT", "PYTHON", "HOME"),
+                  sys.argv[4:7]))
 # The scratch writes ride the denial-tolerant writer
 # (ops/cutover/durable_write.py): a plain open("w") from
 # this process class dies intermittently under the host's

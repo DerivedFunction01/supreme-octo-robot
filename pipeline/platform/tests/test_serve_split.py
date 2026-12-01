@@ -1,10 +1,12 @@
 """The serve split (owner ruling: process
 boundaries follow coupling): run.py's `serve` assembles
-exactly the two coupled surfaces (scheduling, attention)
-and never loads the split surfaces' mounts;
-`serve-workbench` runs the workbench's own standalone
-entry and `serve-venue` the lease panel's, each loading
-nothing else's mount.
+exactly the scheduling surface — the attention surface
+folded into the workbench (attention-system fold plan),
+so no :8797 mount or attention worker stands in the
+coupled process — and never loads the split surfaces'
+mounts; `serve-workbench` runs the workbench's own
+standalone entry and `serve-venue` the lease panel's,
+each loading nothing else's mount.
 
 The builders are stubbed at run.py's own seams (the
 module loaders and the surfaces' build_mount functions),
@@ -66,7 +68,7 @@ class _SplitCase(unittest.TestCase):
 
 
 class CoupledServeCompositionTests(_SplitCase):
-    def test_assemble_mounts_exactly_the_coupled_pair(self):
+    def test_assemble_mounts_exactly_the_scheduling_surface(self):
         sched_http = _module(
             "server.serving.http",
             build_mount=lambda engine, values, sources:
@@ -77,15 +79,6 @@ class CoupledServeCompositionTests(_SplitCase):
             "server", serving=sched_serving, __path__=[])
         sys.modules["server.serving"] = sched_serving
         sys.modules["server.serving.http"] = sched_http
-
-        att_server = _module(
-            "attention.server",
-            build_mount=lambda settings, store: (
-                "att-mount",
-                {"attention-loop": lambda stop: None}))
-        sys.modules["attention"] = _module(
-            "attention", server=att_server, __path__=[])
-        sys.modules["attention.server"] = att_server
 
         split_loads = []
 
@@ -106,17 +99,12 @@ class CoupledServeCompositionTests(_SplitCase):
             fake_serving, engine=object(),
             values={"host": "127.0.0.1", "port": 8796,
                     "tick_secs": 30},
-            sources={},
-            att_settings=types.SimpleNamespace(
-                host="127.0.0.1", port=8797),
-            att_store=object())
+            sources={})
 
         self.assertEqual([l.mount for l in listeners],
-                         ["sched-mount", "att-mount"])
-        self.assertEqual([l.port for l in listeners],
-                         [8796, 8797])
-        self.assertEqual(set(workers),
-                         {"scheduler-tick", "attention-loop"})
+                         ["sched-mount"])
+        self.assertEqual([l.port for l in listeners], [8796])
+        self.assertEqual(set(workers), {"scheduler-tick"})
         self.assertEqual(split_loads, [])
 
     def test_assemble_source_names_no_split_surface(self):

@@ -13,7 +13,8 @@ imports it.
 """
 from .catalogs import (get_catalog_row, get_programme, list_catalog,
                        list_programmes, put_catalog_row, put_programme,
-                       replace_catalog)
+                       replace_catalog, seed_rows, status_codes)
+from .posting import post_item, resolve_item
 from .constants import (CATALOG_KINDS, ITEM_FIELDS, ITEM_KINDS,
                         KV_KEYS, SCHEMA_VERSION, SHAPE_KEYS,
                         TRIAGE_STATES, AttentionError, MigrationError,
@@ -39,6 +40,8 @@ __all__ = ["CATALOG_KINDS", "ITEM_FIELDS", "ITEM_KINDS", "KV_KEYS",
            "list_handler_freshness", "list_handler_status",
            "list_handlers", "list_items", "list_kv",
            "list_owner_actions", "list_programmes", "list_shape_names",
-           "put_catalog_row", "put_handler", "put_handler_freshness",
-           "put_handler_status", "put_kv", "put_programme", "put_shape",
-           "replace_catalog", "settle_item", "upsert_item"]
+           "post_item", "put_catalog_row", "put_handler",
+           "put_handler_freshness", "put_handler_status", "put_kv",
+           "put_programme", "put_shape", "replace_catalog",
+           "resolve_item", "seed_rows", "settle_item", "status_codes",
+           "upsert_item"]

@@ -35,7 +35,6 @@ def _load_healthcheck():
 FIXTURES = {
     "8796": (200, {"status": "ok", "state_error": None}),
     "8792": (200, {"ok": True}),
-    "8797": (200, {"status": "ok"}),
     "8793": (200, {"events": []}),
 }
 
@@ -61,7 +60,11 @@ class PerUnitMappingTests(unittest.TestCase):
         self.healthcheck = _load_healthcheck()
         self.healthcheck._get = _fixture_get(FIXTURES)
 
-    def test_workhorse_probes_the_coupled_pair(self):
+    def test_workhorse_probes_only_scheduling(self):
+        # The attention surface folded into the
+        # workbench: the workhorse unit serves the
+        # scheduling surface alone, and no :8797 probe
+        # stands in any form.
         code, verdict = _run(
             self.healthcheck, ["--unit", "workhorse"])
         self.assertEqual(code, 0)
@@ -69,7 +72,7 @@ class PerUnitMappingTests(unittest.TestCase):
         self.assertTrue(verdict["ok"])
         self.assertEqual(
             [v["surface"] for v in verdict["surfaces"]],
-            ["scheduling", "attention"])
+            ["scheduling"])
 
     def test_workbench_probes_only_the_workbench(self):
         code, verdict = _run(
@@ -95,8 +98,7 @@ class PerUnitMappingTests(unittest.TestCase):
         self.assertNotIn("unit", verdict)
         self.assertEqual(
             [v["surface"] for v in verdict["surfaces"]],
-            ["scheduling", "workbench", "attention",
-             "lease-panel"])
+            ["scheduling", "workbench", "lease-panel"])
 
 
 class PerUnitVerdictTests(unittest.TestCase):

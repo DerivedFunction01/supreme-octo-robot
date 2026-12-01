@@ -7,6 +7,7 @@ candidates, and the expectation check across two passes.
 import importlib.util
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,100 @@ NOW2 = "2026-11-28T12:20:00+00:00"
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+# The minimal SCHEMA_V1 subset gap-overview reads, in the
+# production DDL of workrecord/lib/attention/constants.py.
+ATTENTION_SCHEMA = """
+CREATE TABLE items (
+  id TEXT PRIMARY KEY, handle TEXT, kind TEXT, triage TEXT,
+  status_code TEXT, due_at TEXT, waiting_since TEXT,
+  archived INTEGER NOT NULL DEFAULT 0, archived_at TEXT,
+  version INTEGER NOT NULL DEFAULT 1, record TEXT NOT NULL
+);
+CREATE TABLE handlers (
+  handle TEXT PRIMARY KEY, retired INTEGER, record TEXT NOT NULL
+);
+CREATE TABLE kv (
+  key TEXT PRIMARY KEY, record TEXT NOT NULL
+);
+CREATE TABLE shapes (
+  name TEXT PRIMARY KEY, payload BLOB, assembled_at TEXT,
+  fingerprint TEXT, stored_at TEXT
+);
+"""
+
+
+def build_attention_db(path):
+    """A production-shape attention store: items as rows
+    with their records, waits and source health in kv,
+    the digest assembly as a shape whose payload unwraps
+    to the digest (sections carrying past-carried and
+    future-carried; past-uncarried stands past due in the
+    store but is carried by no digest section)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path))
+    try:
+        conn.executescript(ATTENTION_SCHEMA)
+        for handle in ("h1", "h2"):
+            conn.execute(
+                "INSERT INTO handlers VALUES (?, ?, ?)",
+                (handle, 0, json.dumps({"handle": handle})),
+            )
+        items = (
+            ("past-carried", "2026-11-28T11:00:00+00:00", 0),
+            ("past-uncarried", "2026-11-27T11:00:00+00:00", 0),
+            ("future-carried", "2026-11-29T12:00:00+00:00", 0),
+            ("archived-one", None, 1),
+        )
+        for item_id, due_at, archived in items:
+            record = {
+                "id": item_id,
+                "handle": "h1",
+                "kind": "defect",
+                "title": f"item {item_id}",
+                "due_at": due_at,
+            }
+            conn.execute(
+                "INSERT INTO items (id, handle, kind, triage,"
+                " due_at, archived, record)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (item_id, "h1", "defect", "open", due_at,
+                 archived, json.dumps(record)),
+            )
+        conn.execute(
+            "INSERT INTO kv VALUES (?, ?)",
+            ("waits", json.dumps([{"id": "w1", "kind": "stop"}])),
+        )
+        conn.execute(
+            "INSERT INTO kv VALUES (?, ?)",
+            ("source_health",
+             json.dumps({"feed": {"status": "ok"}})),
+        )
+        digest = {
+            "fingerprint": "fp-1",
+            "assembled_at": "2026-11-28T11:59:00+00:00",
+            "payload": {
+                "sections": [
+                    {
+                        "kind": "defect",
+                        "rows": [
+                            {"id": "past-carried"},
+                            {"id": "future-carried"},
+                        ],
+                    }
+                ]
+            },
+        }
+        conn.execute(
+            "INSERT INTO shapes VALUES (?, ?, ?, ?, ?)",
+            ("digest_assembly",
+             json.dumps(digest).encode("utf-8"),
+             digest["assembled_at"], "fp-1", None),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 class GapOverviewCase(unittest.TestCase):
@@ -144,16 +239,78 @@ class GapOverviewCase(unittest.TestCase):
             self.tmp / "callers.json",
             json.dumps({"programmes": {"lane-a": "proj"}}),
         )
+        build_attention_db(self.tmp / "attention.db")
+        finding = {"argv": ["python3", "x.py"], "kind": "script"}
         write(
-            self.tmp / "attention.json",
+            self.tmp / "local-test-dispositions.json",
             json.dumps(
                 {
-                    "handlers": [{"handle": "h1"}, {"handle": "h2"}],
-                    "items": [{"decision": None}, {"decision": {"verb": "done"}}],
-                    "waits": [{"id": "w1", "kind": "stop"}],
-                    "source_health": {"feed": {"status": "ok"}},
+                    "dispositions": {
+                        "sig-recent": {
+                            "disposition": None,
+                            "finding": finding,
+                            "opened_at": "2026-11-28T11:30:00+00:00",
+                            "last_raised_at": "2026-11-28T11:30:00+00:00",
+                            "programme": "proj",
+                            "status": "open",
+                        },
+                        "sig-old": {
+                            "disposition": None,
+                            "finding": finding,
+                            "opened_at": "2026-11-26T11:00:00+00:00",
+                            "last_raised_at": "2026-11-26T11:00:00+00:00",
+                            "programme": "proj",
+                            "status": "open",
+                        },
+                        "sig-disp": {
+                            "disposition": {
+                                "reason": "known",
+                                "actor": "h1",
+                                "stamp": "2026-11-28T11:00:00+00:00",
+                            },
+                            "finding": finding,
+                            "opened_at": "2026-11-26T11:00:00+00:00",
+                            "programme": "proj",
+                            "status": "open",
+                        },
+                        "sig-closed": {
+                            "disposition": None,
+                            "finding": finding,
+                            "opened_at": "2026-11-26T11:00:00+00:00",
+                            "programme": "proj",
+                            "status": "closed",
+                        },
+                    }
                 }
             ),
+        )
+        write(
+            self.tmp / "derivative" / "state.json",
+            json.dumps(
+                {
+                    "commissioned": {"slug-d": {"at": "2026-11-28"}},
+                    "replaced": {"slug-b": "lanes/slug-b.md"},
+                    "returned": {},
+                }
+            ),
+        )
+        lanes = [
+            {"slug": "slug-a", "state": "past-interval",
+             "last_record_at": "2026-11-28T11:00:00+00:00"},
+            {"slug": "slug-b", "state": "returned-incomplete",
+             "last_record_at": "2026-11-28T11:00:00+00:00"},
+            {"slug": "slug-c", "state": "live",
+             "last_record_at": "2026-11-28T11:55:00+00:00"},
+            {"slug": "slug-d", "state": "past-interval",
+             "last_record_at": "2026-11-28T11:00:00+00:00"},
+        ]
+        write(
+            self.tmp / "derivative" / "heartbeat.jsonl",
+            json.dumps({"ts": "2026-11-28T11:45:00+00:00",
+                        "lanes": []})
+            + "\n"
+            + json.dumps({"ts": NOW1, "lanes": lanes})
+            + "\n",
         )
         write(
             self.tmp / "venue-var" / "venue-state-msi.json",
@@ -165,8 +322,17 @@ class GapOverviewCase(unittest.TestCase):
                 "GAP_OVERVIEW_REPOS_REGISTRY": str(self.tmp / "repos.json"),
                 "GAP_OVERVIEW_RUNS_DIR": str(runs),
                 "GAP_OVERVIEW_CALLERS": str(self.tmp / "callers.json"),
-                "GAP_OVERVIEW_ATTENTION_STATE": str(
-                    self.tmp / "attention.json"
+                "GAP_OVERVIEW_ATTENTION_DB": str(
+                    self.tmp / "attention.db"
+                ),
+                "GAP_OVERVIEW_LOCAL_TEST_DISPOSITIONS": str(
+                    self.tmp / "local-test-dispositions.json"
+                ),
+                "GAP_OVERVIEW_DERIVATIVE_STATE": str(
+                    self.tmp / "derivative" / "state.json"
+                ),
+                "GAP_OVERVIEW_DERIVATIVE_HEARTBEAT": str(
+                    self.tmp / "derivative" / "heartbeat.jsonl"
                 ),
                 "GAP_OVERVIEW_VENUE_VAR": str(self.tmp / "venue-var"),
                 "GAP_OVERVIEW_STATE_DIR": str(self.tmp / "state"),
@@ -263,8 +429,9 @@ class GapOverviewCase(unittest.TestCase):
         )
         self.assertEqual(ov["venues"], {"msi": "live"})
         self.assertEqual(ov["attention"]["handlers"], 2)
-        self.assertEqual(ov["attention"]["items_open"], 1)
-        self.assertEqual(len(ov["expectations"]["new"]), 3)
+        self.assertEqual(ov["attention"]["items_total"], 4)
+        self.assertEqual(ov["attention"]["items_open"], 3)
+        self.assertEqual(len(ov["expectations"]["new"]), 5)
         self.assertEqual(ov["expectations"]["persisting"], [])
 
     def test_lane_rollup_keeps_completed_phase_callers(self):
@@ -305,6 +472,74 @@ class GapOverviewCase(unittest.TestCase):
             i for i in ov["flagged"] if i["id"] == "run:never-ev"
         )
         self.assertEqual(run["first_flagged_at"], NOW1)
+
+    def test_unreadable_attention_store_is_flagged(self):
+        os.environ["GAP_OVERVIEW_ATTENTION_DB"] = str(
+            self.tmp / "no-such.db"
+        )
+        self.assertEqual(MOD.main(["--once"]), 0)
+        ov = self.overview()
+        self.assertEqual(
+            ov["attention"],
+            {"present": False, "past_due_digest_items": 0},
+        )
+        store_flags = [
+            i for i in ov["flagged"] if i["kind"] == "attention-store"
+        ]
+        self.assertEqual(
+            [i["id"] for i in store_flags],
+            ["attention:store-unreadable"],
+        )
+        self.assertEqual(ov["past_due_digest_items"], [])
+
+    def test_past_due_digest_items_carry_digest_lines_only(self):
+        self.assertEqual(MOD.main(["--once"]), 0)
+        ov = self.overview()
+        lines = ov["past_due_digest_items"]
+        self.assertEqual([line["item"] for line in lines],
+                         ["past-carried"])
+        self.assertEqual(lines[0]["id"], "item:past-carried")
+        self.assertEqual(lines[0]["due_at"],
+                         "2026-11-28T11:00:00+00:00")
+        self.assertEqual(lines[0]["age_s"], 3600)
+        self.assertEqual(
+            ov["attention"]["past_due_digest_items"], 1
+        )
+
+    def test_watcher_episodes_lines_and_over_bound_flags(self):
+        self.assertEqual(MOD.main(["--once"]), 0)
+        ov = self.overview()
+        episodes = {e["id"]: e for e in ov["watcher_episodes"]}
+        self.assertEqual(
+            set(episodes),
+            {"local-test:sig-recent", "local-test:sig-old",
+             "derivative:slug-a"},
+        )
+        self.assertEqual(episodes["local-test:sig-recent"]["age_s"],
+                         1800)
+        self.assertEqual(episodes["local-test:sig-old"]["age_s"],
+                         49 * 3600)
+        flagged = {i["id"] for i in ov["flagged"]}
+        self.assertIn("watcher:local-test:sig-old", flagged)
+        self.assertIn("watcher:derivative:slug-a", flagged)
+        self.assertNotIn("watcher:local-test:sig-recent", flagged)
+        old = next(
+            i for i in ov["flagged"]
+            if i["id"] == "watcher:local-test:sig-old"
+        )
+        self.assertEqual(old["kind"], "watcher-episode")
+        self.assertEqual(old["detail"]["bound_s"], 86400)
+        self.assertEqual(old["detail"]["bound_s"],
+                         MOD.LOCAL_TEST_EPISODE_BOUND_S)
+        self.assertEqual(
+            ov["watchers"],
+            {
+                "local_test_open": 2,
+                "local_test_over_bound": 1,
+                "derivative_standing": 1,
+                "episodes": 3,
+            },
+        )
 
     def test_usage_refusal(self):
         self.assertEqual(MOD.main(["--bogus"]), 2)

@@ -57,8 +57,10 @@ escalation, and redrive stamps.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -108,6 +110,137 @@ class PassResult:
 
     kind: str
     detail: str = ""
+
+
+# ------------------------------------------------------------ the store seam
+
+def _load_attention_lib():
+    """The workbench attention store package
+    (lib/attention), loaded from the registry paths
+    home's workrecord root (registry/paths.py owns the
+    derivation)."""
+    from .. import paths as registry_paths
+
+    root = registry_paths.WORKRECORD_ROOT
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from lib import attention as att
+
+    return att
+
+
+def _jsonable(value):
+    """Datetimes ride as ISO strings in stored records
+    (the store's pinned convention)."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: _jsonable(val) for key, val in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(val) for val in value]
+    return value
+
+
+def _looks_like_datetime(value: str) -> bool:
+    return len(value) >= 19 and value[4] == "-" and value[10] == "T"
+
+
+def _decode(value):
+    """Restore datetimes from ISO strings on load — the
+    retired file store's load heuristic, replicated at
+    this seam only, so the pass sees the same value
+    forms it always did (the store's own reads stay
+    decode-free, census B1)."""
+    if isinstance(value, dict):
+        return {key: _decode(val) for key, val in value.items()}
+    if isinstance(value, list):
+        return [_decode(val) for val in value]
+    if isinstance(value, str) and _looks_like_datetime(value):
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return value
+    return value
+
+
+class WorkbenchStore:
+    """The pass's store seam over the folded attention
+    store (lib/attention) — the load_state / save_state
+    contract run_pass consumes, with no whole-file store
+    behind it (attention-system fold plan, B1 one-way
+    amendment).
+
+    load_state assembles the view the pass reads from
+    the store in parts: handlers, handler_status, the
+    status_codes / templates catalogs, the items, and
+    the waits + card_watch kv rows. The live sends list
+    rides a kv row of its own: the migration never
+    carries the historical ledger into the store
+    (plan A2), so the row starts empty at cutover, and
+    the redrive mints this pass still makes land there
+    until A2's teardown removes the minting.
+
+    save_state writes back only what the pass could
+    have touched, each through its own store row: the
+    card_watch kv (this watcher's ledger — the write
+    the fold names), the waits kv, the sends kv, and
+    the item / handler / handler_status / catalog rows
+    whose served form changed since the load."""
+
+    def __init__(self, db_path):
+        self.db_path = str(db_path)
+        self._snapshot = None
+
+    def load_state(self):
+        att = _load_attention_lib()
+        state = {
+            "handlers": att.list_handlers(self.db_path),
+            "handler_status": att.list_handler_status(self.db_path),
+            "handler_freshness": att.list_handler_freshness(self.db_path),
+            "status_codes": att.list_catalog(self.db_path, "status_codes"),
+            "templates": att.list_catalog(self.db_path, "templates"),
+            "items": [
+                {k: v for k, v in item.items()
+                 if k not in ("archived", "archived_at", "version")}
+                for item in att.list_items(
+                    self.db_path, include_archived=True)
+            ],
+            "waits": att.get_kv(self.db_path, "waits") or [],
+            "card_watch": att.get_kv(self.db_path, "card_watch") or {},
+            "sends": att.get_kv(self.db_path, "sends") or [],
+        }
+        self._snapshot = _jsonable(copy.deepcopy(state))
+        return _decode(state)
+
+    def save_state(self, state):
+        att = _load_attention_lib()
+        before = self._snapshot or {}
+        after = _jsonable(state)
+        if after.get("card_watch") != before.get("card_watch"):
+            att.put_kv(self.db_path, "card_watch",
+                       after.get("card_watch") or {})
+        if after.get("waits") != before.get("waits"):
+            att.put_kv(self.db_path, "waits", after.get("waits") or [])
+        if after.get("sends") != before.get("sends"):
+            att.put_kv(self.db_path, "sends", after.get("sends") or [])
+        before_items = {i["id"]: i for i in before.get("items") or []}
+        for item in after.get("items") or []:
+            if before_items.get(item["id"]) != item:
+                att.upsert_item(self.db_path, item)
+        before_handlers = {h["handle"]: h
+                             for h in before.get("handlers") or []}
+        for handler in after.get("handlers") or []:
+            if before_handlers.get(handler["handle"]) != handler:
+                att.put_handler(self.db_path, handler)
+        before_status = before.get("handler_status") or {}
+        for handle, record in (after.get("handler_status") or {}).items():
+            if before_status.get(handle) != record:
+                att.put_handler_status(self.db_path, handle, record)
+        for kind in ("status_codes", "templates"):
+            if after.get(kind) != before.get(kind):
+                att.replace_catalog(
+                    self.db_path, kind, after.get(kind) or [])
+        self._snapshot = after
 
 
 # ------------------------------------------------------------ time
@@ -446,8 +579,9 @@ def _apply_outcome(state, entry, wait, resolved, now, probe):
 def run_pass(store, source, now, movement_probe=None):
     """One watcher pass over the store and the source.
 
-    `store` is an AttentionStateStore (load_state /
-    save_state); `source` is a card source
+    `store` is the store seam (load_state / save_state)
+    — in production the WorkbenchStore above, over the
+    folded attention store; `source` is a card source
     (`pending_snapshot` / `history`, per cardsource);
     `now` is the pass's aware datetime — every stamp the
     pass writes derives from it, never from a wall clock

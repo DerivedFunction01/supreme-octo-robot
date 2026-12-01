@@ -18,7 +18,10 @@ _spec.loader.exec_module(_paths)
 
 ROOT = _paths.ATTENTION_HOME
 CALLER_RECORD = ROOT / "var" / "connector" / "caller.json"
-DEFAULT_URL = "http://127.0.0.1:8797"
+# The fold re-point (attention-system fold plan B3): the
+# registry/freshness surface is served by the workbench
+# endpoint on :8792 now; the :8797 service is retired.
+DEFAULT_URL = "http://127.0.0.1:8792"
 
 # Calls go direct, never through an ambient proxy: the
 # surface is private by default (loopback / private network).

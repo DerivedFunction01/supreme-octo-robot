@@ -47,6 +47,7 @@ from attention.services.writes import freshness, writes
 from attention.settings import Settings
 
 from lib import attention as att
+from lib import util
 
 from . import config as cfgmod
 from .common import CFG, ApiError
@@ -167,7 +168,11 @@ def _api_error(exc: AppError) -> ApiError:
 
 
 def _now(now):
-    return now if now is not None else datetime.now().astimezone()
+    """A given instant, else the current one — from the
+    workrecord lib's homed now helper (lib.util now_iso,
+    the date family's 'now' home), parsed back to a
+    datetime for the builders."""
+    return now if now is not None else util.parse_iso(util.now_iso())
 
 
 # -- reads -------------------------------------------------
@@ -254,3 +259,38 @@ def record_freshness(handle, payload, db_path=None, *, now=None):
     record = state["handler_freshness"][handle]
     att.put_handler_freshness(db_path, handle, _jsonable(record))
     return 201, result
+
+
+# -- routes ------------------------------------------------
+
+ROUTES = (
+    ("GET", "/api/v1/registries", "registries"),
+    ("GET", "/api/v1/glance", "glance"),
+    ("GET", "/api/v1/digest", "digest"),
+    ("GET", "/api/v1/handlers/{handle}", "handler_detail"),
+    ("POST", "/api/v1/handlers", "register_handler"),
+    ("POST", "/api/v1/handlers/{handle}/freshness",
+     "record_freshness"),
+)
+
+
+def mount(router, *, reply, body):
+    """Register the fold's routes on the workbench
+    router — the route list of record is ROUTES above.
+    Handlers take the request alone, except the two
+    payload writes, which take the decoded body (and
+    the freshness write its path handle)."""
+    for method, pattern, name in ROUTES:
+        fn = globals()[name]
+        if name == "handler_detail":
+            handler = (lambda fn: lambda request: reply(
+                200, fn(request.params["handle"])))(fn)
+        elif name == "register_handler":
+            handler = (lambda fn: lambda request: reply(
+                *fn(body(request))))(fn)
+        elif name == "record_freshness":
+            handler = (lambda fn: lambda request: reply(
+                *fn(request.params["handle"], body(request))))(fn)
+        else:
+            handler = (lambda fn: lambda request: reply(200, fn()))(fn)
+        router.add(method, pattern, handler)

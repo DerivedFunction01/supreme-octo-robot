@@ -30,8 +30,14 @@ spends itself only on judgment and actuators:
   terminal, or any run inside the lane lookback stands as
   a measured lane, so a lane whose phase completed — or
   that no programme register names — stays in the set;
-- the attention system's state: its handler register,
-  its waits, and its source health;
+- the attention dataset in the workbench store (the
+  folded attention.db, read read-only): its handler
+  register, its waits, its source health, and the
+  past-due owner items its digest assembly carries;
+- the watcher sources: local-test-watch episodes and
+  dispositions, and derivative-watcher state — open
+  undispositioned episodes as named lines, an episode
+  surviving its bound as a defect-class flag;
 - the venue-state files the sampler writes: which venues
   stand live.
 
@@ -50,6 +56,7 @@ Exit 0 = overview written; exit 1 = the tool's own defect
 
 import json
 import os
+import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -63,6 +70,7 @@ WS_ROOT = REPO_ROOT.parent
 EVIDENCE_STALE_S = 1800  # two cadences: evidence not advancing
 TERMINAL_WINDOW_S = 14400  # unconsumed candidates look back 4h
 LANE_LOOKBACK_S = 86400  # a caller stays a measured lane 24h past its newest run
+LOCAL_TEST_EPISODE_BOUND_S = 86400  # an undispositioned episode defects at 24h
 
 
 def _env_path(name, default):
@@ -88,9 +96,21 @@ def stores():
             "GAP_OVERVIEW_CALLERS",
             PIPELINE_ROOT / "venue" / "config" / "callers.json",
         ),
-        "attention": _env_path(
-            "GAP_OVERVIEW_ATTENTION_STATE",
-            PIPELINE_ROOT / "platform" / "var" / "attention-state.json",
+        "attention_db": _env_path(
+            "GAP_OVERVIEW_ATTENTION_DB",
+            PIPELINE_ROOT / "workrecord" / "state" / "attention.db",
+        ),
+        "local_test_dispositions": _env_path(
+            "GAP_OVERVIEW_LOCAL_TEST_DISPOSITIONS",
+            SCHED_ROOT / "state" / "local-test-watch-dispositions.json",
+        ),
+        "derivative_state": _env_path(
+            "GAP_OVERVIEW_DERIVATIVE_STATE",
+            SCHED_ROOT / "state" / "derivative-watcher" / "state.json",
+        ),
+        "derivative_heartbeat": _env_path(
+            "GAP_OVERVIEW_DERIVATIVE_HEARTBEAT",
+            SCHED_ROOT / "state" / "derivative-watcher" / "heartbeat.jsonl",
         ),
         "venue_var": _env_path(
             "GAP_OVERVIEW_VENUE_VAR", PIPELINE_ROOT / "venue" / "var"
@@ -462,16 +482,99 @@ def measure_runs(st, now):
     return flagged, terminal_candidates, active_by_programme, lane_list
 
 
-def measure_attention(st):
-    """The attention system's registers as inputs of
-    record: handler count, open items, waits as intake,
-    and non-ok source health as flags."""
+def _json_or_none(raw):
     try:
-        data = read_json(st["attention"])
-    except (OSError, json.JSONDecodeError):
-        return {"present": False}, []
+        return json.loads(raw) if raw else None
+    except (TypeError, json.JSONDecodeError):
+        return None
+
+
+def _carried_ids(node, found):
+    if isinstance(node, dict):
+        for value in node.values():
+            _carried_ids(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            _carried_ids(value, found)
+    elif isinstance(node, str):
+        found.add(node)
+
+
+def _past_due_digest_items(items, digest, now):
+    """Overview lines for open store items past their
+    due_at that the digest assembly carries: the digest
+    is the sweep's report-to-main surface, so a past-due
+    item it does not carry earns no digest line."""
+    carried = set()
+    _carried_ids(digest, carried)
+    lines = []
+    for item in items:
+        if item["archived"] or item["id"] not in carried:
+            continue
+        due = parse_iso(item["due_at"])
+        if due is None or due >= now:
+            continue
+        record = item["record"] or {}
+        lines.append(
+            {
+                "id": f"item:{item['id']}",
+                "item": item["id"],
+                "handle": record.get("handle"),
+                "kind": record.get("kind"),
+                "title": record.get("title"),
+                "due_at": item["due_at"],
+                "age_s": int((now - due).total_seconds()),
+            }
+        )
+    return lines
+
+
+def measure_attention(st, now):
+    """The attention dataset in the workbench store as
+    inputs of record: a direct read-only sqlite read of
+    the minimal SCHEMA_V1 subset (items, handlers, kv,
+    shapes — the shapes/kv forms of
+    workrecord/lib/attention/constants.py), never the
+    retired state file and with no JSON fallback. Waits
+    and non-ok source health ride the kv table as flags;
+    a missing or unreadable store is itself flagged,
+    never a silent absence."""
     flagged = []
-    waits = data.get("waits") or []
+    try:
+        conn = sqlite3.connect(
+            f"file:{st['attention_db']}?mode=ro", uri=True
+        )
+        conn.row_factory = sqlite3.Row
+        try:
+            handlers = conn.execute(
+                "SELECT COUNT(*) FROM handlers"
+            ).fetchone()[0]
+            rows = conn.execute(
+                "SELECT id, due_at, archived, record FROM items"
+                " ORDER BY id"
+            ).fetchall()
+            kv = {
+                row["key"]: _json_or_none(row["record"])
+                for row in conn.execute("SELECT key, record FROM kv")
+            }
+            shape = conn.execute(
+                "SELECT payload FROM shapes"
+                " WHERE name = 'digest_assembly'"
+            ).fetchone()
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error):
+        flagged.append(
+            {
+                "kind": "attention-store",
+                "id": "attention:store-unreadable",
+                "detail": {"path": str(st["attention_db"])},
+            }
+        )
+        return {"present": False, "past_due_digest_items": 0}, flagged, []
+    waits = kv.get("waits") or []
+    if isinstance(waits, dict):
+        waits = list(waits.values())
     for wait in waits:
         flagged.append(
             {
@@ -480,7 +583,7 @@ def measure_attention(st):
                 "detail": wait,
             }
         )
-    health = data.get("source_health") or {}
+    health = kv.get("source_health") or {}
     if isinstance(health, dict):
         for name, entry in health.items():
             status = (
@@ -494,17 +597,156 @@ def measure_attention(st):
                         "detail": {"status": status},
                     }
                 )
-    items = data.get("items") or []
+    items = [
+        {
+            "id": row["id"],
+            "due_at": row["due_at"],
+            "archived": bool(row["archived"]),
+            "record": _json_or_none(row["record"]),
+        }
+        for row in rows
+    ]
+    digest = _json_or_none(bytes(shape["payload"])) if shape else None
+    if isinstance(digest, dict) and isinstance(
+        digest.get("payload"), dict
+    ):
+        digest = digest["payload"]
+    past_due = (
+        _past_due_digest_items(items, digest, now) if digest else []
+    )
     summary = {
         "present": True,
-        "handlers": len(data.get("handlers") or []),
+        "handlers": handlers,
         "items_total": len(items),
-        "items_open": sum(
-            1 for i in items if not i.get("decision")
-        ),
+        "items_open": sum(1 for i in items if not i["archived"]),
         "waits": len(waits),
+        "past_due_digest_items": len(past_due),
     }
-    return summary, flagged
+    return summary, flagged, past_due
+
+
+def _last_heartbeat_lanes(path):
+    try:
+        lines = Path(path).read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()
+    except OSError:
+        return []
+    for line in reversed(lines):
+        if not line.strip():
+            continue
+        try:
+            return json.loads(line).get("lanes") or []
+        except json.JSONDecodeError:
+            return []
+    return []
+
+
+def measure_watchers(st, now):
+    """The watcher sources the sweep lacked: local-test-
+    watch dispositions and derivative-watcher state.
+    Open undispositioned episodes stand as named lines
+    in watcher_episodes; a local-test episode surviving
+    LOCAL_TEST_EPISODE_BOUND_S and a derivative lane
+    standing past-interval / returned-incomplete with no
+    replaced or commissioned entry are flagged as
+    watcher-episode defects in the flagged-set form."""
+    episodes = []
+    flagged = []
+    local_open = 0
+    local_over = 0
+    try:
+        dispositions = (
+            read_json(st["local_test_dispositions"]).get(
+                "dispositions"
+            )
+            or {}
+        )
+    except (OSError, json.JSONDecodeError):
+        dispositions = {}
+    for sig, entry in sorted(dispositions.items()):
+        if entry.get("status") != "open" or entry.get("disposition"):
+            continue
+        local_open += 1
+        opened = entry.get("opened_at") or entry.get("last_raised_at")
+        opened_dt = parse_iso(opened)
+        age_s = (
+            int((now - opened_dt).total_seconds()) if opened_dt else None
+        )
+        episodes.append(
+            {
+                "source": "local-test-watch",
+                "id": f"local-test:{sig}",
+                "signature": sig,
+                "programme": entry.get("programme"),
+                "opened_at": opened,
+                "age_s": age_s,
+                "finding": entry.get("finding"),
+            }
+        )
+        if age_s is not None and age_s > LOCAL_TEST_EPISODE_BOUND_S:
+            local_over += 1
+            flagged.append(
+                {
+                    "kind": "watcher-episode",
+                    "id": f"watcher:local-test:{sig}",
+                    "detail": {
+                        "source": "local-test-watch",
+                        "signature": sig,
+                        "age_s": age_s,
+                        "bound_s": LOCAL_TEST_EPISODE_BOUND_S,
+                        "opened_at": opened,
+                    },
+                }
+            )
+    standing = 0
+    try:
+        state = read_json(st["derivative_state"])
+    except (OSError, json.JSONDecodeError):
+        state = {}
+    lanes = (state.get("last_heartbeat") or {}).get("lanes")
+    if lanes is None:
+        lanes = _last_heartbeat_lanes(st["derivative_heartbeat"])
+    replaced = state.get("replaced") or {}
+    commissioned = state.get("commissioned") or {}
+    for lane in lanes or []:
+        slug = lane.get("slug")
+        if lane.get("state") not in (
+            "past-interval",
+            "returned-incomplete",
+        ):
+            continue
+        if slug in replaced or slug in commissioned:
+            continue
+        standing += 1
+        episodes.append(
+            {
+                "source": "derivative-watcher",
+                "id": f"derivative:{slug}",
+                "slug": slug,
+                "state": lane.get("state"),
+                "last_record_at": lane.get("last_record_at"),
+            }
+        )
+        flagged.append(
+            {
+                "kind": "watcher-episode",
+                "id": f"watcher:derivative:{slug}",
+                "detail": {
+                    "source": "derivative-watcher",
+                    "slug": slug,
+                    "state": lane.get("state"),
+                    "last_record_at": lane.get("last_record_at"),
+                },
+            }
+        )
+    summary = {
+        "local_test_open": local_open,
+        "local_test_over_bound": local_over,
+        "derivative_standing": standing,
+        "episodes": len(episodes),
+    }
+    return summary, episodes, flagged
 
 
 def measure_venues(st):
@@ -570,14 +812,19 @@ def main(argv):
     run_flags, terminal_candidates, active, lanes = measure_runs(
         st, now
     )
-    attention_summary, attention_flags = measure_attention(st)
+    attention_summary, attention_flags, past_due = measure_attention(
+        st, now
+    )
+    watcher_summary, watcher_episodes, watcher_flags = measure_watchers(
+        st, now
+    )
     venues = measure_venues(st)
     for programme, count in active.items():
         cov = coverage.setdefault(
             programme, {"armed": 0, "doing": 0, "flagged": 0}
         )
         cov["active_runs"] = count
-    flagged = todo_flags + run_flags + attention_flags
+    flagged = todo_flags + run_flags + attention_flags + watcher_flags
     state_dir = st["state"]
     state_dir.mkdir(parents=True, exist_ok=True)
     previous = None
@@ -599,6 +846,9 @@ def main(argv):
         "coverage": coverage,
         "venues": venues,
         "attention": attention_summary,
+        "watchers": watcher_summary,
+        "watcher_episodes": watcher_episodes,
+        "past_due_digest_items": past_due,
         "expectations": expectations,
     }
     writer = _load_writer()

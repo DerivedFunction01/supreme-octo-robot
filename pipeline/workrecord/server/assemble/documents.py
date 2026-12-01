@@ -10,10 +10,14 @@ from .. import feeds
 from ..common import ApiError
 
 def status_vocabulary() -> list:
-    """Contract 06's status rows, from the merged
-    registry (the attention store's attstore seed state)."""
-    from attention.infra import attstore
-    return attstore.empty_state()["status_codes"]
+    """Contract 06's status rows, from the folded
+    attention store's catalogs (lib/attention catalogs:
+    the stored status_codes rows, the seed rows when
+    the store carries none)."""
+    from lib import attention as att
+
+    from ..attention_api import ATTN_DB
+    return att.status_codes(ATTN_DB)
 
 
 def _api_error(e: ApiError) -> dict:

@@ -6,11 +6,43 @@ programmes - all in the catalogs table keyed by
 (kind, id). Stored rows are operator data: put replaces
 one row, replace_catalog replaces one kind whole, and
 nothing here re-seeds over stored rows.
+
+This module is also the vocabulary's home for consumers
+that used to read the seed state out of the retired
+file store (the workbench feeds document's status
+vocabulary): `status_codes` serves the stored rows,
+falling back to the seed rows only when the store
+carries none — the seed file stays the provenance for a
+fresh store (census B1), never a live read path.
 """
+import json
 from pathlib import Path
 
+from ..paths import PIPELINE_ROOT
 from .constants import CATALOG_ID_FIELDS, AttentionError
 from .store import _tx, connect, connect_readonly, dump_record, load_record
+
+SEEDS_PATH = PIPELINE_ROOT / "attention" / "attstore_seeds.json"
+
+
+def seed_rows(kind):
+    """The seed rows for one catalog kind, from the
+    seed file that provisions a fresh store."""
+    if kind not in CATALOG_ID_FIELDS:
+        raise AttentionError(f"unknown catalog kind: {kind}")
+    try:
+        data = json.loads(SEEDS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get(kind)
+    return rows if isinstance(rows, list) else []
+
+
+def status_codes(db_path):
+    """The status vocabulary: the stored catalog rows,
+    or the seed rows when the store carries none."""
+    rows = list_catalog(db_path, "status_codes")
+    return rows if rows else seed_rows("status_codes")
 
 
 def catalog_id(kind, record):

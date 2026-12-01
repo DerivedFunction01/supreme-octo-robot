@@ -45,12 +45,14 @@ REPO_ROOT="$SCHED_REPO_ROOT"
 STATE_FILE="${SCHEDULER_VM_BOOT_STATE:-$REPO_ROOT/state/vm-boot/last_boot_id}"
 BOOT_ID_FILE="${SCHEDULER_VM_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
 UNITS="workhorse.service workbench.service venue.service"
-# The three units serve four surfaces (scheduler and attention
-# on workhorse.service; the workbench on workbench.service;
-# the lease panel on venue.service — process boundaries follow
-# coupling, 2026-11-15); a unit that is up with a dead surface
-# is a loss the boot report should name.
-SURFACES="scheduler:8796:/health workbench:8792:/api/health attention:8797:/health lease-panel:8793:/"
+# The three units serve three surfaces (the scheduler on
+# workhorse.service; the workbench on workbench.service —
+# the folded attention surface's home, so its health is
+# the workbench probe's; the lease panel on venue.service
+# — process boundaries follow coupling, 2026-11-15); a
+# unit that is up with a dead surface is a loss the boot
+# report should name.
+SURFACES="scheduler:8796:/health workbench:8792:/api/health lease-panel:8793:/"
 
 if [ ! -r "$BOOT_ID_FILE" ]; then
   echo "vm-boot-check: boot id source unreadable: $BOOT_ID_FILE"

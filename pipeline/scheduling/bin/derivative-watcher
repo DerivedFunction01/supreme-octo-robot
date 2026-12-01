@@ -146,10 +146,15 @@ def routes_path():
     )
 
 
-def attention_state_path():
+def attention_store_path():
+    """The folded attention store (the workbench store,
+    lib/attention over attention.db): the env seam when
+    set, else the workbench store home. The env seam's
+    name predates the fold; what it names is the store
+    file, in whichever form stands there."""
     return _env_path(
         "DERIVATIVE_WATCHER_ATTENTION",
-        PIPELINE_ROOT / "platform" / "var" / "attention-state.json",
+        PIPELINE_ROOT / "workrecord" / "state" / "attention.db",
     )
 
 
@@ -399,23 +404,22 @@ def record_key(rec):
 def default_poster():
     """An attention item poster(payload, at) over the live
     store, or None when unconfigured (the cycle records the
-    outcome and never fails)."""
-    path = attention_state_path()
+    outcome and never fails). The write is the workbench
+    store's posting seam (lib/attention posting): the same
+    ingest validation and handle + source_ref dedupe, over
+    the folded store."""
+    path = attention_store_path()
     if not path.is_file():
         return None
 
     def poster(payload, at):
-        sys.path.insert(0, str(PIPELINE_ROOT))
+        sys.path.insert(0, str(PIPELINE_ROOT / "workrecord"))
         try:
-            from attention.infra import attstore
-            from attention.services.writes import ingest
+            from lib.attention import posting
         finally:
             sys.path.pop(0)
-        store = attstore.AttentionStateStore(str(path))
-        state = store.load_state()
-        item = ingest.upsert_item(state, payload, parse_instant(at))
-        store.save_state(state)
-        return item
+        return posting.post_item(
+            str(path), payload, parse_instant(at))
 
     return poster
 

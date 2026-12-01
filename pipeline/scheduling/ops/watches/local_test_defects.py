@@ -39,14 +39,18 @@ Three pieces:
   sends — one printed line per episode says so. An entry
   still open explains nothing: a reappearance re-raises.
 - The store seam: the production poster resolves the
-  attention store path (env seam, else the platform var
-  home the install units bind as ATTENTION_DATA) and
-  returns None when no store file stands there — the
-  watcher then reports the item outcome as unconfigured
-  on its printed line, exactly as an unconfigured
-  connector route reports print-only. Tests inject fake
-  posters and scratch stores; production reads the live
-  store only through this seam.
+  folded attention store (env seam, else the workbench
+  store home, pipeline/workrecord/state/attention.db)
+  and returns None when no store file stands there —
+  the watcher then reports the item outcome as
+  unconfigured on its printed line, exactly as an
+  unconfigured connector route reports print-only.
+  Tests inject fake posters and scratch stores;
+  production writes the live store only through this
+  seam — the workbench store's posting seam
+  (lib/attention posting: the ingest validation over a
+  state view assembled from the store, the one item
+  row written back).
 
 Stdlib only in this module's own code; the attention
 package imports ride the poster's call, lazily, so a
@@ -224,17 +228,19 @@ def record_disposition(path, sig, reason, actor, at):
 
 # -- the attention store seam -------------------------------
 
-def attention_state_path(scheduling_root):
-    """The migrated attention store: the env seam when
-    set, else the platform var home beside the scheduling
-    root (the path the install units bind as
-    ATTENTION_DATA)."""
+def attention_store_path(scheduling_root):
+    """The folded attention store: the env seam when
+    set, else the workbench store home beside the
+    scheduling root (pipeline/workrecord/state/
+    attention.db). The env seam's name predates the
+    fold; what it names is the store file, in whichever
+    form stands there."""
     env = os.environ.get(ATTENTION_STATE_ENV)
     if env:
         return env
     pipeline_root = os.path.dirname(scheduling_root)
     return os.path.join(
-        pipeline_root, "platform", "var", "attention-state.json")
+        pipeline_root, "workrecord", "state", "attention.db")
 
 
 def _parse_stamp(at):
@@ -245,40 +251,38 @@ def _parse_stamp(at):
         return datetime.now(timezone.utc)
 
 
-def _load_attention(scheduling_root):
+def _load_posting(scheduling_root):
+    """The workbench store's posting seam (lib/attention
+    posting), loaded the derivative-watcher's lib form:
+    the workrecord root goes on sys.path for the import
+    and comes off again."""
     pipeline_root = os.path.dirname(scheduling_root)
-    if pipeline_root not in sys.path:
-        sys.path.insert(0, pipeline_root)
-    from attention.infra import attstore
-    from attention.services.writes import ingest
-    return attstore, ingest
-
-
-def post_item_to_store(store, ingest, payload, at):
-    """One ingest-validated upsert over an injected store
-    (the attstore load/save seam): the dedupe is the
-    ingest's own, keyed on handle + source_ref, so a
-    re-raise updates the one item and reopens it if it
-    was triaged done."""
-    state = store.load_state()
-    ingest.upsert_item(state, payload, _parse_stamp(at))
-    store.save_state(state)
-    return True
+    workrecord_root = os.path.join(pipeline_root, "workrecord")
+    sys.path.insert(0, workrecord_root)
+    try:
+        from lib.attention import posting
+    finally:
+        sys.path.pop(0)
+    return posting
 
 
 def default_item_poster(scheduling_root):
     """A poster(payload, at) over the live attention
     store, or None when no store file stands at the
     resolved path (unconfigured — the watcher reports
-    the outcome on its line and never fails the cycle)."""
-    path = attention_state_path(scheduling_root)
+    the outcome on its line and never fails the cycle).
+    The write is the posting seam's: one ingest-validated
+    upsert, the dedupe the ingest's own, keyed on handle
+    + source_ref, so a re-raise updates the one item and
+    reopens it if it was triaged done."""
+    path = attention_store_path(scheduling_root)
     if not os.path.isfile(path):
         return None
 
     def poster(payload, at):
-        attstore, ingest = _load_attention(scheduling_root)
-        store = attstore.AttentionStateStore(path)
-        return post_item_to_store(store, ingest, payload, at)
+        posting = _load_posting(scheduling_root)
+        posting.post_item(path, payload, _parse_stamp(at))
+        return True
 
     return poster
 
@@ -288,20 +292,12 @@ def default_item_resolver(scheduling_root):
     item done in the live store (the disposition verb's
     second half), or None when unconfigured. A missing
     item resolves to False, never an exception."""
-    path = attention_state_path(scheduling_root)
+    path = attention_store_path(scheduling_root)
     if not os.path.isfile(path):
         return None
 
     def resolver(sig):
-        attstore, ingest = _load_attention(scheduling_root)
-        store = attstore.AttentionStateStore(path)
-        state = store.load_state()
-        try:
-            ingest.resolve_item(
-                state, item_id(sig), {"resolution": "done"})
-        except Exception:
-            return False
-        store.save_state(state)
-        return True
+        posting = _load_posting(scheduling_root)
+        return posting.resolve_item(path, item_id(sig))
 
     return resolver

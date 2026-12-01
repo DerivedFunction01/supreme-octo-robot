@@ -6,14 +6,18 @@ Surfaces and their health shapes (each surface's own):
   scheduling  GET /health        -> 200, {"status": "ok",
                                   "state_error": null, ...}
   workbench   GET /api/health    -> 200, {"ok": true, ...}
-  attention   GET /health        -> 200, {"status": "ok", ...}
   lease panel GET /api/outbox    -> 200, {"events": [...], ...}
+
+The attention surface is not probed here: it folded
+into the workbench (attention-system fold plan), so
+its health is the workbench surface's verdict on
+:8792 — there is no :8797 surface to probe.
 
 Two forms. The whole-fleet form (no argument) is the
 original conjunctive verdict: exit 0 iff every surface
 answers. The per-unit form (--unit <name>) probes only
 the surfaces the named systemd unit serves — workhorse
-(scheduling + attention, the coupled process),
+(scheduling, the coupled process),
 workbench (workbench), venue (lease panel) — and its
 verdict carries the unit name; it is the form the
 per-unit watchdog ladders confirm against, so one
@@ -40,7 +44,7 @@ TIMEOUT_S = float(os.environ.get("WORKHORSE_HEALTH_TIMEOUT_S", "5"))
 # split: process boundaries follow coupling). The
 # whole-fleet form probes all of them.
 UNIT_SURFACES = {
-    "workhorse": ("scheduling", "attention"),
+    "workhorse": ("scheduling",),
     "workbench": ("workbench",),
     "venue": ("lease-panel",),
 }
@@ -76,10 +80,6 @@ def _surfaces():
          f"http://127.0.0.1:{os.environ.get('WB_VIEWER_PORT', '8792')}"
          "/api/health",
          lambda p: p.get("ok") is True),
-        ("attention",
-         f"http://127.0.0.1:{os.environ.get('ATTENTION_PORT', '8797')}"
-         "/health",
-         lambda p: p.get("status") == "ok"),
         ("lease-panel",
          f"http://127.0.0.1:{os.environ.get('VENUE_LEASE_UI_PORT', '8793')}"
          "/api/outbox",

@@ -9,6 +9,7 @@ and the missed-cycle escalation.
 import importlib.util
 import json
 import os
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -261,8 +262,9 @@ class WatcherCase(unittest.TestCase):
 
 class DefaultSeamTests(unittest.TestCase):
     """The default actuation seams bind the live APIs they
-    name: the attention ingest as services.writes (the
-    upsert over the store's load/save seam) and the bridge
+    name: the attention ingest as services.writes, ridden
+    through the folded store's posting seam (lib/attention
+    posting, over attention.db), and the bridge
     connector client as Client(token=...) with
     call(tool, args, envelope_id=). The cycle pins inject
     fakes, so these two pins are the only guard against a
@@ -279,9 +281,21 @@ class DefaultSeamTests(unittest.TestCase):
         os.environ.update(self._old_env)
 
     def test_default_poster_posts_through_the_current_ingest(self):
-        store_path = self.tmp / "attention-state.json"
-        write(store_path, json.dumps(
+        # The folded store form: a fixture state migrated
+        # once into a scratch attention.db, the poster
+        # writing through the lib/attention posting seam
+        # (the ingest validation + dedupe, in the store).
+        source_path = self.tmp / "attention-state.json"
+        write(source_path, json.dumps(
             {"handlers": [{"handle": "main"}], "items": []}))
+        store_path = self.tmp / "attention.db"
+        sys.path.insert(0, str(MOD.PIPELINE_ROOT / "workrecord"))
+        try:
+            from lib.attention import migrate as _migrate
+            from lib import attention as _att
+        finally:
+            sys.path.pop(0)
+        _migrate.migrate(source_path, store_path)
         os.environ["DERIVATIVE_WATCHER_ATTENTION"] = str(store_path)
         poster = MOD.default_poster()
         self.assertIsNotNone(poster)
@@ -302,8 +316,8 @@ class DefaultSeamTests(unittest.TestCase):
             },
             iso(NOW),
         )
-        state = json.loads(store_path.read_text(encoding="utf-8"))
-        refs = [i["source_ref"] for i in state["items"]]
+        refs = [i["source_ref"] for i in _att.list_items(
+            store_path, include_archived=True)]
         self.assertIn("watcher-pin:lane-04", refs)
 
     def test_default_sender_binds_the_current_client(self):

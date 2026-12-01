@@ -42,6 +42,7 @@ from lib import registry as reg  # noqa: E402
 from lib.plans import parser as plan_parser  # noqa: E402
 
 from . import attention_api  # noqa: E402
+from . import attention_workers  # noqa: E402
 from . import config as cfgmod  # noqa: E402
 from . import feedcache, task_manager as _task_manager  # noqa: E402
 from . import paths as _paths  # noqa: E402
@@ -691,21 +692,7 @@ def build_mount():
     # freshness forms, served from the workbench
     # attention store via server/attention_api (its
     # ROUTES table is the route list of record).
-    r.add("GET", "/api/v1/registries",
-          lambda request: reply(200, attention_api.registries()))
-    r.add("GET", "/api/v1/glance",
-          lambda request: reply(200, attention_api.glance()))
-    r.add("GET", "/api/v1/digest",
-          lambda request: reply(200, attention_api.digest()))
-    r.add("GET", "/api/v1/handlers/{handle}",
-          lambda request: reply(200, attention_api.handler_detail(
-              request.params["handle"])))
-    r.add("POST", "/api/v1/handlers",
-          lambda request: reply(*attention_api.register_handler(
-              body(request))))
-    r.add("POST", "/api/v1/handlers/{handle}/freshness",
-          lambda request: reply(*attention_api.record_freshness(
-              request.params["handle"], body(request))))
+    attention_api.mount(r, reply=reply, body=body)
 
     # Prime the feeds document cache from the last
     # persisted assembly BEFORE any warm-up: the first
@@ -737,6 +724,13 @@ def build_mount():
     targets = cfgmod.notify_targets(CFG)
     if targets["webhook"] or targets["command"]:
         workers["workbench-notify"] = _notify_worker
+    # Attention (fold plan B2): the folded sensing
+    # system's supervised workers — the measure loop
+    # on its legacy capacity cadence and the digest
+    # loop in its save-epoch form, over the attention
+    # store at attention_store_path (attention_api's
+    # ATTN_DB, the store the routes above serve).
+    workers.update(attention_workers.workers())
     return mount, workers, CFG["host"], CFG["port"]
 
 

@@ -157,7 +157,7 @@ class SurfacingCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="registry-cardwatch-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.store = attstore.AttentionStateStore(self.tmp / "state.json")
+        self.store = cardwatch.WorkbenchStore(self.tmp / "attention.db")
         self.clock = fakes.FakeClock()
         state = attstore.empty_state()
         state["handlers"] = [dict(h) for h in HANDLERS]
@@ -381,8 +381,8 @@ class SpineCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="registry-cardwatch-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.path = self.tmp / "state.json"
-        self.store = attstore.AttentionStateStore(self.path)
+        self.path = self.tmp / "attention.db"
+        self.store = cardwatch.WorkbenchStore(self.path)
         state = attstore.empty_state()
         state["handlers"] = [dict(h) for h in HANDLERS]
         self.store.save_state(state)
@@ -455,7 +455,10 @@ class SpineReconcileTests(SpineCase):
     def test_raw_payload_never_enters_saved_state(self):
         self.watch("2026-11-14T15:00:00Z",
                    pending=list(fakes.RAW_PENDING))
-        blob = self.path.read_text(encoding="utf-8")
+        # The saved state is the folded store (SQLite):
+        # the pin reads its bytes, decoded losslessly
+        # for the substring checks.
+        blob = self.path.read_bytes().decode("latin-1")
         for poison in POISON:
             self.assertNotIn(poison, blob)
         self.assertNotIn('"command"', blob)
@@ -663,6 +666,33 @@ class SpineVerificationTests(SpineCase):
         self.assertEqual(entry["state"], "verifying")
         self.assertEqual(self.state()["sends"], [])
         self.assertEqual(self.waits()[0]["decision"], "pending")
+
+
+class WorkbenchStoreSeamTests(SpineCase):
+    """The fold's seam pin: the pass's writes land in the
+    folded store's own rows — the card_watch ledger in
+    the kv table, the waits beside it — readable through
+    lib/attention directly, with no state file anywhere."""
+
+    def test_card_watch_lands_in_the_store_kv(self):
+        self.watch("2026-11-14T15:00:00Z",
+                   pending=[fakes.RAW_CARD_CHAT])
+        sys.path.insert(
+            0, str(Path(__file__).resolve().parents[2]
+                   / "workrecord"))
+        try:
+            from lib import attention as att
+        finally:
+            sys.path.pop(0)
+        ledger = att.get_kv(self.path, "card_watch")
+        self.assertIn("appr-fixture-001", ledger)
+        self.assertEqual(ledger["appr-fixture-001"]["state"],
+                         "pending")
+        waits = att.get_kv(self.path, "waits")
+        self.assertEqual(len(waits), 1)
+        self.assertEqual(waits[0]["wait_class"], "permission_card")
+        self.assertFalse(
+            (self.tmp / "attention-state.json").exists())
 
 
 if __name__ == "__main__":

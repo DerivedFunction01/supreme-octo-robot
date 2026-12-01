@@ -6,8 +6,11 @@ mount the backends on the platform serving core
 (pipeline/platform/serving.py) — the serving
 implementation remains exactly one. The processes follow
 coupling (owner ruling, refining the entry-point ruling):
-`serve` mounts the two surfaces that stayed coupled —
-scheduling (8796) and attention (8797) — in one process;
+`serve` mounts the scheduling surface (8796) in one
+process — the attention surface folded into the
+workbench (attention-system fold plan, B2/B3): its
+dataset, endpoint, and sensing workers live in the
+workbench process now, and no :8797 surface stands;
 `serve-workbench` mounts the workbench (8792) in its own
 process, because its feeds assembly saturation must not
 be able to starve the coupled surfaces' health; and
@@ -32,7 +35,8 @@ Subcommands (the link map):
                       (pipeline/attention/cli.py) — posts
                       and reads over the attention
                       surface (ATTN_URL, default
-                      http://127.0.0.1:8797)
+                      http://127.0.0.1:8792, the workbench
+                      endpoint the fold re-pointed it to)
   venue-lease ...     the venue lease CLI, plus the other
   venue-run ...       venue bins under their own names:
   ...                 the Python bins (colab-bridge,
@@ -59,21 +63,13 @@ its request and can never reach the tick; a tick fault
 surfaces — the listeners shut down and the process exits
 non-zero, so the unit's Restart brings it back loudly
 rather than leaving a serving process with a dead engine.
-The attention tick/capacity loops ride as supervised
-workers in the coupled process on the same terms, and
-the workbench message-maintenance loops ride as
-supervised workers in the workbench process on the same
-terms (their per-pass containment is their own packages'
-discipline, unchanged). The lease panel carries no
+The folded attention measure/digest loops ride as
+supervised workers in the workbench process beside its
+message-maintenance loops, on the same terms (their
+per-pass containment is their own packages' discipline,
+unchanged). The lease panel carries no
 supervised workers: its stackdump watchdog rides inside
 its own process on its module's terms, as it always has.
-
-The attention surface binds its state store EXPLICITLY:
-serve refuses to start unless ATTENTION_DATA names the
-migrated store file (and the file exists). There is no
-default and no seeded-sample fallback in this process —
-a missing binding is a startup refusal, never fiction
-served as state.
 """
 
 import importlib.util
@@ -184,10 +180,10 @@ def cmd_venue(name, argv):
 
 
 # ----------------------------------------------------------------
-# Serve — three processes by coupling: the coupled pair
-# (scheduling, attention) in `serve`, the workbench alone
-# in `serve-workbench`, the lease panel alone in
-# `serve-venue`
+# Serve — three processes by coupling: scheduling in
+# `serve`, the workbench alone in `serve-workbench`
+# (the folded attention surface's home), the lease
+# panel alone in `serve-venue`
 # ----------------------------------------------------------------
 
 def _load_workrecord_server():
@@ -254,7 +250,7 @@ def _stamp_boot_ready(values, boot):
 _SERVE_DECLARATION = {
     "name": "run.py serve",
     "summary": "the coupled serving process "
-               "(scheduling + attention)",
+               "(scheduling)",
     "flags": {
         "config": {"takes_value": True,
                    "help": "the scheduler live config to boot "
@@ -293,21 +289,6 @@ def cmd_serve(argv):
         print(f"run.py serve: {exc}", file=sys.stderr)
         return 2
 
-    # -- attention binding: explicit or refusal ----------
-    from attention import server as attention_server
-    from attention import settings as attention_settings
-    att_settings = attention_settings.Settings.from_env()
-    if att_settings.data_path is None:
-        print("run.py serve: ATTENTION_DATA is not set — the "
-              "attention surface binds its migrated store "
-              "explicitly or not at all", file=sys.stderr)
-        return 2
-    if not att_settings.data_path.is_file():
-        print(f"run.py serve: ATTENTION_DATA names no file: "
-              f"{att_settings.data_path}", file=sys.stderr)
-        return 2
-    att_store = attention_server.make_store(att_settings)
-
     engine = Engine(values)
     try:
         engine.acquire_lock()
@@ -318,13 +299,10 @@ def cmd_serve(argv):
     boot = _open_boot_record(values)
     try:
         listeners, workers = _assemble(
-            serving, engine, values, sources,
-            att_settings, att_store)
+            serving, engine, values, sources)
         print(f"run.py serve: scheduling "
-              f"{values['host']}:{values['port']}, "
-              f"attention {att_settings.host}:"
-              f"{att_settings.port} — one process "
-              f"(the coupled surfaces)", flush=True)
+              f"{values['host']}:{values['port']} — one "
+              f"process (the coupled surface)", flush=True)
         _stamp_boot_ready(values, boot)
         return serving.serve(listeners, workers=workers,
                              log=lambda line: print(line,
@@ -347,10 +325,13 @@ def cmd_serve_workbench(argv):
     its own thread inside build_mount; the bind follows
     on this thread, so warm-up can never park it). Its
     config is its own seam (WB_VIEWER_* env > its
-    config.json > defaults); no scheduler config, no
-    engine lock, and no attention binding is consulted
-    here, and nothing in this process loads the coupled
-    surfaces' mounts."""
+    config.json > defaults); no scheduler config and no
+    engine lock is consulted here, and nothing in this
+    process loads the coupled surfaces' mounts. The
+    folded attention surface is this process's own:
+    its endpoint and its measure/digest workers ride
+    the workbench mount over the attention store at
+    its config seam (attention_store_path)."""
     if argv:
         print("run.py serve-workbench: takes no arguments "
               "(the surface's config is its own WB_VIEWER_* "
@@ -388,8 +369,7 @@ def cmd_serve_venue(argv):
     return venue_ui.main([])
 
 
-def _assemble(serving, engine, values, sources,
-              att_settings, att_store):
+def _assemble(serving, engine, values, sources):
     import server.serving.http as sched_http
     listeners = []
     workers = {}
@@ -397,13 +377,6 @@ def _assemble(serving, engine, values, sources,
     sched_mount = sched_http.build_mount(engine, values, sources)
     listeners.append(serving.Listener(
         sched_mount, values["host"], values["port"]))
-
-    from attention import server as att_serve
-    att_mount, att_workers = att_serve.build_mount(
-        att_settings, att_store)
-    listeners.append(serving.Listener(
-        att_mount, att_settings.host, att_settings.port))
-    workers.update(att_workers)
 
     def tick(stop):
         while not stop.is_set():

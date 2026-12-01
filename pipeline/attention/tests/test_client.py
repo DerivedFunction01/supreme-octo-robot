@@ -51,6 +51,30 @@ def _run(script, fn):
         return fn(), opener
 
 
+class DefaultUrlTests(unittest.TestCase):
+    """The fold re-point (plan B3): the client's default
+    surface is the workbench endpoint on :8792, where
+    the registry/freshness forms are served now; the
+    ATTN_URL env override still wins."""
+
+    def test_default_url_is_the_workbench_endpoint(self):
+        self.assertEqual(client.DEFAULT_URL,
+                         "http://127.0.0.1:8792")
+
+    def test_base_url_defaults_to_the_workbench_endpoint(self):
+        with mock.patch.dict(client.os.environ, {}, clear=False):
+            client.os.environ.pop("ATTN_URL", None)
+            self.assertEqual(client.base_url(),
+                             "http://127.0.0.1:8792")
+
+    def test_base_url_env_override_still_wins(self):
+        with mock.patch.dict(
+                client.os.environ,
+                {"ATTN_URL": "http://127.0.0.1:9999/"}):
+            self.assertEqual(client.base_url(),
+                             "http://127.0.0.1:9999")
+
+
 class EmptyAnswerTests(unittest.TestCase):
     def test_empty_2xx_body_raises_empty_answer(self):
         with self.assertRaises(client.EmptyAnswer) as ctx:
