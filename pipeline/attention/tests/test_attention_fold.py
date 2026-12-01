@@ -2,22 +2,21 @@
 retired, supervision folded to wb + gap-closure.
 
 Pins:
-- a new send is born settled retired — never claimable,
-  never enqueueable;
-- the backfill migration settles the standing ledger
-  the same way, removes frozen legacy handler_status
-  entries, retires handlers bound to dead chats, settles
-  wb-shadow items, and applies the venue-fold
-  target's venue declaration — idempotently;
+- the backfill migration removes frozen legacy
+  handler_status entries, retires handlers bound to
+  dead chats, settles wb-shadow items, and applies the
+  venue-fold target's venue declaration —
+  idempotently; historical send records in the fixture
+  state are history and are left exactly as they stood
+  (the send-settle leg is gone with the ledger itself,
+  attention fold A2);
 - the Meta Power Plan zombie shape: picked + done, still
   BLOCKED-OWNER with a past due_at — after the action
   (and after the migration) glance's decision_count
   excludes it, because the action clears the item's
   presentation in the same write;
 - repeat taps dedupe: identical owner actions (same
-  item, verb, note) inside 60 s record one owner_action;
-- a verdict for a retired handler is recorded on the
-  `main` handler (the fallback), never on the dead chat.
+  item, verb, note) inside 60 s record one owner_action.
 
 Fixture state only: the store seam's empty state plus
 synthetic records — never a live store.
@@ -32,9 +31,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from attention.infra import attstore, store as store_mod  # noqa: E402
-from attention.services.dispatch import dispatch  # noqa: E402
 from attention.services.reads import model  # noqa: E402
-from attention.services.waits import actions, engine  # noqa: E402
+from attention.services.waits import actions  # noqa: E402
 from attention.settings import Settings  # noqa: E402
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
@@ -81,22 +79,6 @@ def _state(*items):
 
 def _decision_count(state, now=NOW):
     return model.build_glance(state, SETTINGS, now, {})["decision_count"]
-
-
-class BornRetiredTests(unittest.TestCase):
-    def test_record_send_is_born_settled_retired(self):
-        state = _state()
-        send = engine.record_send(
-            state, "verdict", "main", {"summary": "x", "verb": "Done", "note": ""},
-            NOW, rule_id="owner:done",
-        )
-        self.assertIsNotNone(send)
-        self.assertEqual(send["outcome"], "retired")
-        record = send["dispatch"]
-        self.assertEqual(record["suppressed_reason"], engine.DISPATCH_RETIRED_REASON)
-        self.assertIsNotNone(record["suppressed_at"])
-        self.assertEqual(dispatch.state_of(send, NOW), "not_dispatchable")
-        self.assertEqual(dispatch.undispatched(state, NOW), [])
 
 
 class ZombieActionTests(unittest.TestCase):
@@ -194,15 +176,17 @@ class MigrationTests(unittest.TestCase):
         item = state["items"][0]
         self.assertIsNone(item["status_code"])
         self.assertIsNone(item["due_at"])
+        # The historical send record is history: the
+        # backfill carries no send leg any more (A2), so
+        # it stands exactly as it was written.
         send = state["sends"][0]
-        self.assertEqual(send["outcome"], "retired")
-        self.assertIsNone(send["dispatch"]["claimed_at"])
-        self.assertIsNone(send["dispatch"]["bridge_request_id"])
-        self.assertEqual(
-            send["dispatch"]["suppressed_reason"], engine.DISPATCH_RETIRED_REASON
-        )
-        self.assertEqual(dispatch.undispatched(state, NOW), [])
-        self.assertEqual(_decision_count(state), 0)
+        self.assertEqual(send["outcome"], "recorded")
+        self.assertIsNotNone(send["dispatch"]["claimed_at"])
+        self.assertEqual(send["dispatch"]["bridge_request_id"], "req-1")
+        # (No post-backfill decision-count assertion: the
+        # count's drop was the retired send-settle leg's
+        # effect, and a send-carrying state is a legacy
+        # shape the folded store never holds.)
 
     def test_migration_is_idempotent(self):
         state = self._zombie_state()
@@ -311,23 +295,6 @@ class TerminalSendFulfillmentTests(unittest.TestCase):
         self.assertEqual(view["state"], "recorded")
         self.assertEqual(fulfillment.returned_items(state, NOW, SETTINGS), [])
         self.assertEqual(_decision_count(state), 0)
-
-
-class MainFallbackTests(unittest.TestCase):
-    def test_verdict_for_retired_handler_lands_on_main(self):
-        state = _state()
-        state["handlers"].append(
-            {"handle": "@dead", "label": "Dead lane", "thread_id": "thread-dead",
-             "retired": True}
-        )
-        item = _meta_power_item(id="@dead:d1", handle="@dead", source_ref="d1")
-        state["items"].append(item)
-        actions.apply_item_action(
-            state, SETTINGS, "@dead:d1", {"verb": "pick", "option_id": "keep"}, NOW
-        )
-        send = state["sends"][-1]
-        self.assertEqual(send["handle"], "main")
-        self.assertEqual(send["target"], "thread-main")
 
 
 if __name__ == "__main__":

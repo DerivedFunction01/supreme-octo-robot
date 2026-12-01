@@ -31,7 +31,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from attention import server as server_mod  # noqa: E402
 from attention.infra import sample_data, store as store_mod  # noqa: E402
 from attention.infra.store import JsonFileStore, MemoryStore  # noqa: E402
-from attention.services.dispatch import dispatch as dispatch_mod  # noqa: E402
 from attention.services.reads import digest as digest_mod  # noqa: E402
 from attention.services.reads import model  # noqa: E402
 from attention.services.waits import facts as facts_mod  # noqa: E402
@@ -412,23 +411,6 @@ class FingerprintTests(unittest.TestCase):
             ("record_verification", None, lambda s: writes.record_verification(
                 s, {"handle": "@specimen-viewer", "verdict": "verified"}, NOW
             )),
-            ("dispatch_claim", lambda s: send(s, "s-batt"),
-             lambda s: dispatch_mod.claim(
-                 s, "s-batt", {"consumer": "battery"},
-                 _settings("."), NOW
-             )),
-            ("dispatch_ack", lambda s: (
-                send(s, "s-batt"),
-                dispatch_mod.claim(s, "s-batt", {"consumer": "battery"},
-                                   _settings("."), NOW),
-            ), lambda s: dispatch_mod.ack(
-                s, "s-batt", {"consumer": "battery",
-                              "delivery_ref": "msg-1"}, NOW
-            )),
-            ("dispatch_suppress", lambda s: send(s, "s-batt"),
-             lambda s: dispatch_mod.suppress(
-                 s, "s-batt", {"reason": "moot"}, NOW
-             )),
         ]
         for name, setup, writer in battery:
             with self.subTest(writer=name):

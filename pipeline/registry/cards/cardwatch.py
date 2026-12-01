@@ -42,8 +42,10 @@ The discipline, all load-bearing:
 - **Escalation is stamped here, sent by the cadence
   lane.** The spine records `escalated_at` / `notify_due`
   facts at the standing bounds (expiry: immediately;
-  stalled approval: one hour); wiring those stamps into
-  sends is Step 5's half of the plan.
+  stalled approval: one hour); the stamps are the
+  record — the send wiring that once carried them is
+  retired (attention fold A2), and the redrive below
+  is a stamp of the same kind.
 
 State shape (frozen at Step 1, recorded in contract 05):
 the `card_watch` ledger maps `approval_id` to an entry
@@ -63,8 +65,6 @@ import json
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-
-from dispatch import sends as _sends
 
 from . import cardsource
 
@@ -173,17 +173,16 @@ class WorkbenchStore:
     load_state assembles the view the pass reads from
     the store in parts: handlers, handler_status, the
     status_codes / templates catalogs, the items, and
-    the waits + card_watch kv rows. The live sends list
-    rides a kv row of its own: the migration never
-    carries the historical ledger into the store
-    (plan A2), so the row starts empty at cutover, and
-    the redrive mints this pass still makes land there
-    until A2's teardown removes the minting.
+    the waits + card_watch kv rows. There is no sends
+    row: the migration never carried the historical
+    ledger into the store, and A2's teardown removed
+    the redrive minting that was its last writer — the
+    redrive is an entry stamp now.
 
     save_state writes back only what the pass could
     have touched, each through its own store row: the
     card_watch kv (this watcher's ledger — the write
-    the fold names), the waits kv, the sends kv, and
+    the fold names), the waits kv, and
     the item / handler / handler_status / catalog rows
     whose served form changed since the load."""
 
@@ -207,7 +206,6 @@ class WorkbenchStore:
             ],
             "waits": att.get_kv(self.db_path, "waits") or [],
             "card_watch": att.get_kv(self.db_path, "card_watch") or {},
-            "sends": att.get_kv(self.db_path, "sends") or [],
         }
         self._snapshot = _jsonable(copy.deepcopy(state))
         return _decode(state)
@@ -221,8 +219,6 @@ class WorkbenchStore:
                        after.get("card_watch") or {})
         if after.get("waits") != before.get("waits"):
             att.put_kv(self.db_path, "waits", after.get("waits") or [])
-        if after.get("sends") != before.get("sends"):
-            att.put_kv(self.db_path, "sends", after.get("sends") or [])
         before_items = {i["id"]: i for i in before.get("items") or []}
         for item in after.get("items") or []:
             if before_items.get(item["id"]) != item:
@@ -446,63 +442,21 @@ def _handler_status_movement(state, entry):
 
 # ------------------------------------------------------------ redrive
 
-def _mint_redrive(state, entry, wait, now, attempt):
-    """Mint the continuation redrive through the one
-    minting surface (producer class continuation,
-    template `continuation`), ledgered on the entry by
-    the caller so no twin is minted while it stands."""
-    template = next(
-        (t for t in state.get("templates", [])
-         if t.get("kind") == "continuation"),
-        None,
-    )
-    version = (template or {}).get("version", 1)
-    text_template = (template or {}).get(
-        "text", "Continue — {summary} {detail}")
-    card = (wait or {}).get("card") or {}
-    summary = (
-        "Permission card approved, the blocked work has "
-        f"not moved: {card.get('purpose') or entry['approval_id']}"
-    )
-    detail = (
-        f"The card was approved at "
-        f"{entry.get('outcome_decided_at')}; no movement "
-        "has been measured since. Resume the blocked "
-        "work, or post the status that shows it resumed."
-    )
-    text = text_template.replace("{summary}", summary) \
-        .replace("{detail}", detail)
-    handler = next(
-        (h for h in state.get("handlers", [])
-         if h.get("handle") == entry["handle"]),
-        {},
-    )
-    target = handler.get("thread_id") or entry.get("origin_id") \
-        or entry["handle"]
-    send = _sends.record_send(
-        state["sends"],
-        producer="continuation",
-        template="continuation",
-        version=version,
-        text=text,
-        handle=entry["handle"],
-        target=target,
-        now=now,
-        wait_id=entry.get("wait_id"),
-        attempt=attempt,
-    )
-    entry["redrive_send_id"] = send["id"]
+def _record_redrive(entry, now, attempt):
+    """Stamp the continuation redrive on the entry: the
+    mint time and the attempt count. Attention fold A2
+    removed the send this used to mint through the send
+    ledger — the stamp is the redrive's whole record,
+    and the repeat rule in _verify reads it."""
     entry["redrive_minted_at"] = now
     entry["redrive_attempts"] = attempt
-    return send
 
 
 def _verify(state, entry, wait, now, probe):
     """Step 4: an approved card closes only on measured
     movement. Past two cadence intervals without any, a
-    mapped card is re-driven (no twin while a prior send
-    stands undelivered or suppressed; a delivered send
-    earns a repeat on the same bound) and the row
+    mapped card is re-driven (the redrive stamp repeats
+    on the same bound from the last stamp) and the row
     escalates at one hour; an orphan card escalates as
     verification-unavailable instead of closing."""
     decided = _as_dt(entry.get("outcome_decided_at"))
@@ -527,20 +481,14 @@ def _verify(state, entry, wait, now, probe):
             entry["escalated_at"] = now
             changed = True
     else:
-        prior = next(
-            (s for s in state.get("sends", [])
-             if s.get("id") == entry.get("redrive_send_id")),
-            None,
-        )
-        if prior is None:
-            _mint_redrive(state, entry, wait, now, 1)
+        minted = _as_dt(entry.get("redrive_minted_at"))
+        if minted is None:
+            _record_redrive(entry, now, 1)
             changed = True
-        elif _sends.state_of(prior, now) == "delivered":
-            minted = _as_dt(entry.get("redrive_minted_at"))
-            if minted is not None and now >= minted + REDRIVE_AFTER:
-                _mint_redrive(state, entry, wait, now,
-                              (entry.get("redrive_attempts") or 1) + 1)
-                changed = True
+        elif now >= minted + REDRIVE_AFTER:
+            _record_redrive(
+                entry, now, (entry.get("redrive_attempts") or 1) + 1)
+            changed = True
     if now >= decided + ESCALATE_AFTER \
             and entry.get("escalated_at") is None:
         entry["escalated_at"] = now
@@ -630,7 +578,6 @@ def run_pass(store, source, now, movement_probe=None):
                 "notify_due": False,
                 "verification": None,
                 "movement": None,
-                "redrive_send_id": None,
                 "redrive_minted_at": None,
                 "redrive_attempts": 0,
             }

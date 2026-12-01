@@ -37,13 +37,9 @@ class Settings:
     wb_timeout_s: float = 2.5
     wb_collect_timeout_s: float = 30.0  # the slow loop's sweep budget
     stall_after_hours: float = 6.0  # a non-terminal status older than this is a stall
-    dispatch_claim_minutes: float = 15.0
-    dispatch_consumer: str = "attention-service"
     bridge_url: str = "http://127.0.0.1:8796"  # the harness connector
     bridge_token_path: Path = ATTENTION_HOME / "var" / "connector" / "bridge-token"
     bridge_timeout_s: float = 10.0
-    dispatch_pass_cap: int = 10
-    dispatch_max_attempts: int = 6
     panel_url: str = "http://127.0.0.1:8793"  # the lease panel surface
     panel_timeout_s: float = 120.0
     capacity_collect_minutes: float = 5.0
@@ -96,12 +92,6 @@ class Settings:
                 os.environ.get("ATTENTION_WB_COLLECT_TIMEOUT_S", "30")
             ),
             stall_after_hours=float(os.environ.get("ATTENTION_STALL_HOURS", "6")),
-            dispatch_claim_minutes=float(
-                os.environ.get("ATTENTION_DISPATCH_CLAIM_MINUTES", "15")
-            ),
-            dispatch_consumer=os.environ.get(
-                "ATTENTION_DISPATCH_CONSUMER", "attention-service"
-            ),
             bridge_url=os.environ.get("ATTENTION_BRIDGE_URL", "http://127.0.0.1:8796"),
             bridge_token_path=Path(
                 os.environ.get(
@@ -110,10 +100,6 @@ class Settings:
                 )
             ),
             bridge_timeout_s=float(os.environ.get("ATTENTION_BRIDGE_TIMEOUT_S", "10")),
-            dispatch_pass_cap=int(os.environ.get("ATTENTION_DISPATCH_PASS_CAP", "10")),
-            dispatch_max_attempts=int(
-                os.environ.get("ATTENTION_DISPATCH_MAX_ATTEMPTS", "6")
-            ),
             panel_url=os.environ.get("ATTENTION_PANEL_URL", "http://127.0.0.1:8793"),
             panel_timeout_s=float(os.environ.get("ATTENTION_PANEL_TIMEOUT_S", "120")),
             capacity_collect_minutes=float(

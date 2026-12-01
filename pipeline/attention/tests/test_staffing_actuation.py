@@ -1,11 +1,12 @@
 """Staffing actuation tests (supervision plan Step 3):
 the tick actuates the Step 2 defect rows — a steer
-to the owning coordinator through the dispatch path,
-re-posted on the registry reminder cadence until a
-later measure clears the row, escalating to main
-past the registry escalation bound. Steers are
-app-issued records in the attention store, visible
-in the app. The hard-stop floor is structural: only
+to the owning coordinator, re-posted on the registry
+reminder cadence until a later measure clears the
+row, escalating to main past the registry escalation
+bound. Steers are app-issued records in the attention
+store (the actuation ledgers; attention fold A2 —
+no send is minted, the entry carries the steer's
+handle, target, and text), visible in the app. The hard-stop floor is structural: only
 the two measure kinds actuate, and a row naming a
 hard-stop class never does. The specimen state is
 the Step 2 recorded window: 14:00Z reads a serial
@@ -22,7 +23,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from attention.infra import store as store_mod  # noqa: E402
-from attention.services.dispatch import dispatch  # noqa: E402
 from attention.services.measure import (  # noqa: E402
     continuation,
     registry,
@@ -122,31 +122,18 @@ def _refresh_capacity(state, now):
         facts["at"] = now
 
 
-def _deliver_send(state, settings_, now, send, ref="chat:test:1"):
-    """Deliver one send by id: stamp the delivery on
-    the record, so the next cadence window may re-post
-    that row. (The claim+ack path this once drove is
-    retired — attention fold: sends are
-    born settled and nothing claims them. The stamp
-    stands the record in the same delivered read state
-    these pins measure the actuation ledger against.)"""
-    record = send.setdefault("dispatch", {})
-    record["delivered_at"] = now
-    record["delivery_ref"] = ref
-
-
-def _deliver(state, settings_, now, ref="chat:test:1"):
-    """The delivery leg, as a record stamp: the steer
-    stands delivered, so the next cadence window may
-    re-post."""
-    _deliver_send(state, settings_, now, state["sends"][-1], ref)
-
-
-def staffing_sends(state):
-    return [
-        s for s in state.get("sends") or []
-        if s.get("rule_id") == continuation.STAFFING_RULE_ID
-    ]
+def staffing_steers(state):
+    """The staffing ledger's entries, in insertion
+    order: one entry per standing row, its `pings`
+    counting the steers posted for it, its `text`
+    the latest steer's summary + detail."""
+    steers = []
+    for entry in (state.get(continuation.STAFFING_LEDGER) or {}).values():
+        entry = dict(entry)
+        entry["text"] = "%s %s" % (
+            entry.get("summary") or "", entry.get("detail") or "")
+        steers.append(entry)
+    return steers
 
 
 def packet_unlanded(slug):
@@ -169,37 +156,37 @@ class StaffingActuationTests(unittest.TestCase):
     def test_defect_posts_exactly_one_steer_per_tick(self):
         state = defect_state(at(14))
         self.assertTrue(continuation.run_staffing_pass(state, settings(), at(14)))
-        sends = staffing_sends(state)
-        self.assertEqual(len(sends), 1)
-        send = sends[0]
-        self.assertEqual(send["handle"], "@specimen-field")
-        self.assertEqual(send["target"], "@specimen-field")
-        self.assertIn("cobalt", send["text"])
-        self.assertIn("amber-cliff-23", send["text"])
-        # A second pass on the same tick mints no twin.
+        steers = staffing_steers(state)
+        self.assertEqual(len(steers), 1)
+        steer = steers[0]
+        self.assertEqual(steer["handle"], "@specimen-field")
+        self.assertEqual(steer["target"], "@specimen-field")
+        self.assertIn("cobalt", steer["text"])
+        self.assertIn("amber-cliff-23", steer["text"])
+        # A second pass on the same tick posts no twin.
         self.assertFalse(continuation.run_staffing_pass(state, settings(), at(14)))
-        self.assertEqual(len(staffing_sends(state)), 1)
+        self.assertEqual(len(staffing_steers(state)), 1)
+        self.assertEqual(staffing_steers(state)[0]["pings"], 1)
 
     def test_repost_after_reminder_cadence_not_before(self):
         # The field contract's reminder cadence is 30m.
         state = defect_state(at(14))
         continuation.run_staffing_pass(state, settings(), at(14))
-        _deliver(state, settings(), at(14))
         _refresh_capacity(state, at(14, 15))
         self.assertFalse(
             continuation.run_staffing_pass(state, settings(), at(14, 15))
         )
-        self.assertEqual(len(staffing_sends(state)), 1)
+        self.assertEqual(staffing_steers(state)[0]["pings"], 1)
         _refresh_capacity(state, at(14, 31))
         self.assertTrue(
             continuation.run_staffing_pass(state, settings(), at(14, 31))
         )
-        self.assertEqual(len(staffing_sends(state)), 2)
+        self.assertEqual(staffing_steers(state)[0]["pings"], 2)
 
     def test_cleared_measure_stops_reposts(self):
         state = defect_state(at(14))
         continuation.run_staffing_pass(state, settings(), at(14))
-        self.assertEqual(len(staffing_sends(state)), 1)
+        self.assertEqual(len(staffing_steers(state)), 1)
         # The 11:00Z specimen reads staffed on the
         # count bands as first seeded, and the queue
         # stands nothing due there either, under the
@@ -230,26 +217,27 @@ class StaffingActuationTests(unittest.TestCase):
         ):
             cleared = continuation.run_staffing_pass(state, settings(), at(11))
         self.assertTrue(cleared)
-        self.assertEqual(len(staffing_sends(state)), 1)
         self.assertEqual(state.get(continuation.STAFFING_LEDGER), {})
 
     def test_escalation_at_the_bound_not_before(self):
         # The field registry bound is 1h past first sight.
         state = defect_state(at(14))
         continuation.run_staffing_pass(state, settings(), at(14))
-        _deliver(state, settings(), at(14))
         _refresh_capacity(state, at(14, 31))
         continuation.run_staffing_pass(state, settings(), at(14, 31))
-        _deliver(state, settings(), at(14, 31), ref="chat:test:2")
-        sends = staffing_sends(state)
-        self.assertEqual(len(sends), 2)
-        self.assertEqual(sends[1]["target"], "@specimen-field")
-        self.assertNotIn("escalated", sends[1]["text"])
+        steers = staffing_steers(state)
+        self.assertEqual(len(steers), 1)
+        self.assertEqual(steers[0]["pings"], 2)
+        self.assertEqual(steers[0]["target"], "@specimen-field")
+        self.assertFalse(steers[0]["escalated"])
+        self.assertNotIn("escalated", steers[0]["text"])
         _refresh_capacity(state, at(15, 1))
         continuation.run_staffing_pass(state, settings(), at(15, 1))
-        sends = staffing_sends(state)
-        self.assertEqual(len(sends), 3)
-        escalated = sends[2]
+        steers = staffing_steers(state)
+        self.assertEqual(len(steers), 1)
+        escalated = steers[0]
+        self.assertEqual(escalated["pings"], 3)
+        self.assertTrue(escalated["escalated"])
         self.assertEqual(escalated["target"], "main")
         self.assertIn("escalated to main", escalated["text"])
         self.assertIn("@specimen-field has not responded", escalated["text"])
@@ -257,11 +245,11 @@ class StaffingActuationTests(unittest.TestCase):
     def test_frontier_shortfall_steers_naming_prerequisite_due(self):
         state = defect_state(at(14), frontier=frontier_entry("specimen"))
         continuation.run_staffing_pass(state, settings(), at(14))
-        sends = staffing_sends(state)
+        steers = staffing_steers(state)
         # One steer per standing row: the serial row and
         # the frontier row.
-        self.assertEqual(len(sends), 2)
-        frontier = [s for s in sends if "frontier shortfall" in s["text"]]
+        self.assertEqual(len(steers), 2)
+        frontier = [s for s in steers if "frontier shortfall" in s["text"]]
         self.assertEqual(len(frontier), 1)
         self.assertEqual(frontier[0]["handle"], "@specimen-field")
         self.assertIn(BUNDLE, frontier[0]["text"])
@@ -276,8 +264,8 @@ class StaffingActuationTests(unittest.TestCase):
         # coordinator to hold to the bound.
         state = defect_state(at(14), frontier=frontier_entry(None))
         continuation.run_staffing_pass(state, settings(), at(14))
-        sends = staffing_sends(state)
-        frontier = [s for s in sends if "frontier shortfall" in s["text"]]
+        steers = staffing_steers(state)
+        frontier = [s for s in steers if "frontier shortfall" in s["text"]]
         self.assertEqual(len(frontier), 1)
         self.assertEqual(frontier[0]["handle"], "specimen-viewer")
         self.assertEqual(frontier[0]["target"], "specimen-viewer")
@@ -285,15 +273,14 @@ class StaffingActuationTests(unittest.TestCase):
         self.assertNotIn("specimen-platform", frontier[0]["text"])
         # Past any bound, the row still never escalates:
         # no registry declaration names a coordinator to
-        # hold to it. Deliver its steer first, so the
-        # re-post — not the twin guard — is what the
-        # tick exercises.
-        _deliver_send(state, settings(), at(14), frontier[0])
+        # hold to it; the re-post at the next cadence is
+        # what the tick exercises.
         _refresh_capacity(state, at(16, 1))
         continuation.run_staffing_pass(state, settings(), at(16, 1))
-        sends = staffing_sends(state)
-        frontier = [s for s in sends if "frontier shortfall" in s["text"]]
-        self.assertEqual(len(frontier), 2)
+        steers = staffing_steers(state)
+        frontier = [s for s in steers if "frontier shortfall" in s["text"]]
+        self.assertEqual(len(frontier), 1)
+        self.assertEqual(frontier[0]["pings"], 2)
         self.assertTrue(all(s["target"] != "main" for s in frontier))
 
     def test_hard_stop_class_never_actuates(self):
@@ -313,9 +300,9 @@ class StaffingActuationTests(unittest.TestCase):
                 state, settings(), at(14)
             )
         self.assertTrue(changed)
-        sends = staffing_sends(state)
-        self.assertEqual(len(sends), 1)
-        self.assertEqual(sends[0]["handle"], "@specimen-field")
+        steers = staffing_steers(state)
+        self.assertEqual(len(steers), 1)
+        self.assertEqual(steers[0]["handle"], "@specimen-field")
 
     def test_todo_route_targets_the_bundle(self):
         row = {
@@ -336,12 +323,12 @@ class StaffingActuationTests(unittest.TestCase):
         state = defect_state(at(14))
         state["handlers"] = [{"handle": "@specimen-field", "retired": True}]
         self.assertFalse(continuation.run_staffing_pass(state, settings(), at(14)))
-        self.assertEqual(staffing_sends(state), [])
+        self.assertEqual(staffing_steers(state), [])
 
     def test_run_pass_actuates_the_staffing_leg(self):
         state = defect_state(at(14))
         self.assertTrue(continuation.run_pass(state, settings(), at(14)))
-        self.assertEqual(len(staffing_sends(state)), 1)
+        self.assertEqual(len(staffing_steers(state)), 1)
 
 
 # A synthetic queue in the commission's form, for
@@ -410,9 +397,9 @@ class CommissionSteerTests(unittest.TestCase):
             registry, "staffing_contract_for", synthetic_queue_contract
         ):
             continuation.run_staffing_pass(state, settings(), at(14))
-        sends = staffing_sends(state)
-        self.assertEqual(len(sends), 1)
-        text = sends[0]["text"]
+        steers = staffing_steers(state)
+        self.assertEqual(len(steers), 1)
+        text = steers[0]["text"]
         self.assertIn(
             "Staffing commission — staff: "
             "Trace pricing.",
@@ -437,20 +424,18 @@ class CommissionSteerTests(unittest.TestCase):
             registry, "staffing_contract_for", synthetic_queue_contract
         ):
             continuation.run_staffing_pass(state, settings(), at(14))
-            _deliver(state, settings(), at(14))
-            # A delivered steer — the closest thing to an
-            # acknowledgement the ledger ever sees — does
-            # not clear the row: at the next cadence the
-            # commission re-posts while the queue work
-            # still stands unstaffed.
+            # Nothing but a later measure clears the row —
+            # an acknowledgement never does: at the next
+            # cadence the commission re-posts while the
+            # queue work still stands unstaffed.
             _refresh_capacity(state, at(14, 31))
             self.assertTrue(
                 continuation.run_staffing_pass(state, settings(), at(14, 31))
             )
-            sends = staffing_sends(state)
-            self.assertEqual(len(sends), 2)
-            self.assertIn("Staffing commission", sends[1]["text"])
-            _deliver(state, settings(), at(14, 31), ref="chat:test:2")
+            steers = staffing_steers(state)
+            self.assertEqual(len(steers), 1)
+            self.assertEqual(steers[0]["pings"], 2)
+            self.assertIn("Staffing commission", steers[0]["text"])
             # The measure showing the due family in
             # flight, bands met, clears it: no third
             # steer, and the ledger entry leaves.
@@ -465,7 +450,6 @@ class CommissionSteerTests(unittest.TestCase):
             state["venue_snapshot"] = staffed["venue_snapshot"]
             state["capacity_snapshot"] = staffed["capacity_snapshot"]
             self.assertTrue(continuation.run_staffing_pass(state, settings(), at(11)))
-        self.assertEqual(len(staffing_sends(state)), 2)
         self.assertEqual(state.get(continuation.STAFFING_LEDGER), {})
 
     def test_no_queue_keeps_the_generic_next_act(self):

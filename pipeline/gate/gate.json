@@ -210,11 +210,6 @@
      "root": "dispatch"
     },
     {
-     "kind": "card watch sends \u2014 the registry card watch posts through the dispatch sends home by design",
-     "path": "pipeline/registry/cards/cardwatch.py",
-     "root": "dispatch"
-    },
-    {
      "kind": "test mirror \u2014 the card watch's tests exercise its dispatch and attention seams",
      "path": "pipeline/registry/tests/test_cardwatch.py",
      "root": "attention"

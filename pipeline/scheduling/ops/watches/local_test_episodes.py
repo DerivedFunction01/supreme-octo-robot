@@ -6,8 +6,8 @@ One new episode's reporting lives here: the explained line
 ops-route line (the ledger consult in local_test_ledger.py
 covers the sampled process — a scheduler-server child, not a
 local run — so no defect item and no sends), and the defect
-path (attention item, main copy, routed copy, disposition
-entry, warning line). Extracted from local_test_watch.py's
+path (attention item, disposition entry, warning line).
+Extracted from local_test_watch.py's
 run() along its real seam — the watch owns sampling,
 classification, and episode bookkeeping; this module owns
 what a first sighting says.
@@ -15,6 +15,11 @@ what a first sighting says.
 The ledger consult is fail-safe: an unreadable ledger or an
 uncovered finding falls through to the defect path exactly
 as before.
+
+Attention fold A4: the first sighting's outputs are the
+defect item and the disposition entry — the bridge
+chat_send copies (main copy, routed copy) are retired;
+nothing here sends.
 """
 
 
@@ -70,54 +75,20 @@ def handle_first_sighting(ctx):
                 else "failed"
         except Exception:
             item_outcome = "failed"
-    # The main copy: the routes file's `main` key is
-    # the destination; absent route or sender, the
-    # outcome on the line is print-only.
-    routes = ctx["routes"]
-    sender = ctx["sender"]
-    main_route = routes.get("main") or None
-    main_outcome = "print-only"
-    if main_route and sender is not None:
-        main_outcome = defects.send_outcome(
-            sender, main_route["chat_id"],
-            "LOCAL-EXEC WARNING (local-test-watch, first "
-            "sighting): %s execution on the local box, "
-            "programme %s (%s). cwd=%s argv=%s load=%s "
-            "mode=%s sessions_live=%d. Defect item %s "
-            "raised on the attention surface; disposition "
-            "sig=%s." % (
-                finding.get("kind", "test"), ctx["programme"], label,
-                finding["cwd"], argv_text, ctx["load"], ctx["mode"],
-                ctx["live_count"], defects.item_id(sig), sig),
-            "local-test-watch-main-" + sig)
-    routed = "print-only"
-    if ctx["strict"] and ctx["route"] and sender is not None:
-        text = (
-            "LOCAL-EXEC WARNING (local-test-watch, first "
-            "sighting): %s execution on the local box while "
-            "%d High-RAM session(s) are live. cwd=%s argv=%s "
-            "load=%s. Venue rule: no checks or code run "
-            "locally while the fleet is up — re-route to a "
-            "High-RAM session." % (
-                finding["kind"], ctx["live_count"],
-                finding["cwd"], argv_text, ctx["load"]))
-        routed = defects.send_outcome(sender, ctx["route"]["chat_id"], text,
-                       "local-test-watch-" + sig)
-    outcomes = {"thread": routed, "main": main_outcome,
-                "item": item_outcome}
+    outcomes = {"item": item_outcome}
     defects.open_entry(
         ctx["dispositions"], sig, finding, ctx["programme"], at, outcomes)
     if not ctx["strict"]:
         return (
             "LOCAL-TEST %s cwd=%s%s argv=%s load=%s sig=%s "
-            "thread=%s main=%s item=%s first-seen=%s"
+            "thread=%s item=%s first-seen=%s"
             % (finding["runner"], finding["cwd"], derived_mark,
-               argv_text, ctx["load"], sig, label, main_outcome,
+               argv_text, ctx["load"], sig, label,
                item_outcome, at)), True
     return (
         "LOCAL-EXEC WARNING kind=%s runner=%s cwd=%s%s argv=%s "
-        "load=%s sessions_live=%d thread=%s routed=%s "
-        "sig=%s main=%s item=%s first-seen=%s"
+        "load=%s sessions_live=%d thread=%s "
+        "sig=%s item=%s first-seen=%s"
         % (finding["kind"], finding["runner"], finding["cwd"],
            derived_mark, argv_text, ctx["load"], ctx["live_count"],
-           label, routed, sig, main_outcome, item_outcome, at)), True
+           label, sig, item_outcome, at)), True

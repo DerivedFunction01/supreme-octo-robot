@@ -244,16 +244,11 @@ class StrictCycleCase(unittest.TestCase):
         self.old_disp = watch.DISPOSITIONS
         watch.DISPOSITIONS = os.path.join(self.tmp, "dispositions.json")
         self.old_ws = watch.WORKSPACE
-        self.sent = []
 
     def tearDown(self):
         watch.STATE = self.old
         watch.DISPOSITIONS = self.old_disp
         watch.WORKSPACE = self.old_ws
-
-    def sender(self, chat_id, text, envelope_id):
-        self.sent.append((chat_id, text, envelope_id))
-        return True
 
     def fake_workspace(self):
         """A seeded workspace mirroring the production shapes
@@ -292,48 +287,30 @@ class StrictCycleCase(unittest.TestCase):
                 fh.write("# fixture\n")
         return ws
 
-    def test_first_sighting_warns_and_routes(self):
+    def test_first_sighting_warns(self):
         procs = [(["python3", "run.py"], SCHED)]
         code, lines = watch.run(
             "/proc", WS, procs=procs, load="1", at="T1",
-            live_count=3, routes=ROUTES, sender=self.sender)
+            live_count=3, routes=ROUTES)
         self.assertEqual(code, 0)
         self.assertEqual(len(lines), 1)
         self.assertIn("LOCAL-EXEC WARNING", lines[0])
         self.assertIn("kind=server", lines[0])
         self.assertIn("sessions_live=3", lines[0])
         self.assertIn("thread=scheduler thread", lines[0])
-        self.assertIn("routed=queued", lines[0])
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.sent[0][0], "chat-x")
-        self.assertTrue(self.sent[0][2].startswith("local-test-watch-"))
-        # A continuing episode stays silent and sends nothing.
+        # A continuing episode stays silent.
         code, lines = watch.run(
             "/proc", WS, procs=procs, load="1", at="T2",
-            live_count=3, routes=ROUTES, sender=self.sender)
+            live_count=3, routes=ROUTES)
         self.assertEqual((code, lines), (0, []))
-        self.assertEqual(len(self.sent), 1)
 
-    def test_unmapped_repo_warns_print_only(self):
+    def test_unmapped_repo_warns(self):
         procs = [(["python3", "experiments/probe.py"], REPO)]
         _code, lines = watch.run(
             "/proc", WS, procs=procs, load="1", at="T1",
-            live_count=2, routes=ROUTES, sender=self.sender)
+            live_count=2, routes=ROUTES)
         self.assertEqual(len(lines), 1)
         self.assertIn("thread=unmapped", lines[0])
-        self.assertIn("routed=print-only", lines[0])
-        self.assertEqual(self.sent, [])
-
-    def test_failed_send_still_warns(self):
-        def bad_sender(chat_id, text, envelope_id):
-            raise RuntimeError("connector down")
-
-        procs = [(["python3", "run.py"], SCHED)]
-        code, lines = watch.run(
-            "/proc", WS, procs=procs, load="1", at="T1",
-            live_count=1, routes=ROUTES, sender=bad_sender)
-        self.assertEqual(code, 0)
-        self.assertIn("routed=failed", lines[0])
 
     def test_automation_surface_never_flags_in_strict_mode(self):
         # The scheduler system's own legs run scripts under
@@ -359,7 +336,7 @@ class StrictCycleCase(unittest.TestCase):
             _code, lines = watch.run(
                 "/proc", ws,
                 procs=[(argv, sched)], load="1", at="T1",
-                live_count=3, routes=ROUTES, sender=self.sender)
+                live_count=3, routes=ROUTES)
             self.assertEqual(lines, [], argv)
 
     def test_relative_ops_shape_outside_the_repo_still_flags(self):
@@ -368,7 +345,7 @@ class StrictCycleCase(unittest.TestCase):
         procs = [(["python3", "ops/bridge_wake.py"], REPO)]
         _code, lines = watch.run(
             "/proc", WS, procs=procs, load="1", at="T1",
-            live_count=3, routes=ROUTES, sender=self.sender)
+            live_count=3, routes=ROUTES)
         self.assertEqual(len(lines), 1)
         self.assertIn("kind=script", lines[0])
 
@@ -417,7 +394,7 @@ class StrictCycleCase(unittest.TestCase):
             _code, lines = watch.run(
                 "/proc", ws, procs=[(argv, cwd)],
                 load="1", at="T1", live_count=3,
-                routes=ROUTES, sender=self.sender)
+                routes=ROUTES)
             self.assertEqual(lines, [], argv)
 
     def test_cross_repo_task_script_still_flags(self):
@@ -430,7 +407,7 @@ class StrictCycleCase(unittest.TestCase):
         procs = [(["python3", spec_repo + "/check.py"], spec_repo)]
         _code, lines = watch.run(
             "/proc", ws, procs=procs, load="1", at="T1",
-            live_count=3, routes=ROUTES, sender=self.sender)
+            live_count=3, routes=ROUTES)
         self.assertEqual(len(lines), 1)
         self.assertIn("kind=test", lines[0])
 
@@ -446,7 +423,7 @@ class StrictCycleCase(unittest.TestCase):
                   colab)]
         _code, lines = watch.run(
             "/proc", ws, procs=procs, load="1", at="T1",
-            live_count=3, routes=routes, sender=self.sender)
+            live_count=3, routes=routes)
         self.assertEqual(lines, [])
 
 
@@ -482,7 +459,7 @@ ROUTES_MAIN = {"threads": {SCHED: {"chat_id": "chat-x",
 
 class DefectRoutingCase(unittest.TestCase):
     """The enforcement cure: a first sighting raises a
-    defect item, copies main, and opens a disposition
+    defect item and opens a disposition
     entry; a recorded disposition is the only clear."""
 
     def setUp(self):
@@ -492,16 +469,11 @@ class DefectRoutingCase(unittest.TestCase):
         self.old_disp = watch.DISPOSITIONS
         self.disp_path = os.path.join(self.tmp, "dispositions.json")
         watch.DISPOSITIONS = self.disp_path
-        self.sent = []
         self.items = []
 
     def tearDown(self):
         watch.STATE = self.old
         watch.DISPOSITIONS = self.old_disp
-
-    def sender(self, chat_id, text, envelope_id):
-        self.sent.append((chat_id, text, envelope_id))
-        return True
 
     def poster(self, payload, at):
         self.items.append((payload, at))
@@ -512,7 +484,6 @@ class DefectRoutingCase(unittest.TestCase):
         return watch.run(
             "/proc", WS, procs=procs, load="1.5 2.0 3.0", at=at,
             live_count=live_count, routes=routes,
-            sender=self.sender,
             item_poster=self.poster if poster is None else poster)
 
     def procs(self):
@@ -546,42 +517,23 @@ class DefectRoutingCase(unittest.TestCase):
                        "first-seen=2026-11-18T10:00:00Z"):
             self.assertIn(needle, title)
         # The disposition entry is born open, with the
-        # finding and every routing outcome.
+        # finding and the raise's item outcome.
         record = watch.defects.load_dispositions(self.disp_path)
         entry = record["dispositions"][self.sig()]
         self.assertEqual(entry["status"], "open")
         self.assertEqual(entry["finding"]["runner"], "run.py")
-        self.assertEqual(entry["routing"],
-                         {"thread": "queued", "main": "queued",
-                          "item": "posted"})
+        self.assertEqual(entry["routing"], {"item": "posted"})
         # A continuing episode raises nothing new.
         code, lines = self.cycle(self.procs(), at="2026-11-18T10:01:00Z")
         self.assertEqual((code, lines), (0, []))
         self.assertEqual(len(self.items), 1)
 
-    def test_main_copy_routed_and_shown_when_unconfigured(self):
-        _code, lines = self.cycle(self.procs())
-        self.assertIn("main=queued", lines[0])
-        main_sends = [s for s in self.sent if s[0] == "chat-main"]
-        self.assertEqual(len(main_sends), 1)
-        self.assertEqual(main_sends[0][2],
-                         "local-test-watch-main-" + self.sig())
-        # No main key in the routes: the copy degrades to
-        # print-only, named on the line.
-        self.tearDown()
-        self.setUp()
-        _code, lines = self.cycle(self.procs(), routes=ROUTES)
-        self.assertIn("main=print-only", lines[0])
-        self.assertEqual(
-            [s for s in self.sent if s[0] == "chat-main"], [])
-
-    def test_normal_mode_also_raises_item_and_main_copy(self):
+    def test_normal_mode_also_raises_item(self):
         procs = [(["vitest", "run", "src/a.test.ts"], REPO)]
         _code, lines = self.cycle(procs, live_count=0)
         self.assertEqual(len(lines), 1)
         self.assertIn("LOCAL-TEST vitest", lines[0])
         self.assertIn("item=posted", lines[0])
-        self.assertIn("main=queued", lines[0])
         payload, _at = self.items[0]
         self.assertIn("mode=normal", payload["title"])
         self.assertIn("sessions_live=0", payload["title"])
@@ -596,7 +548,6 @@ class DefectRoutingCase(unittest.TestCase):
             "2026-11-18T10:06:00Z")
         self.assertTrue(ok)
         self.items.clear()
-        self.sent.clear()
         _code, lines = self.cycle(
             self.procs(), at="2026-11-18T10:07:00Z")
         self.assertEqual(len(lines), 1)
@@ -604,7 +555,6 @@ class DefectRoutingCase(unittest.TestCase):
         self.assertIn("disposition=closed-legitimate-tooling",
                       lines[0])
         self.assertEqual(self.items, [])
-        self.assertEqual(self.sent, [])
 
     def test_undispositioned_reappearance_reraises(self):
         self.cycle(self.procs())
@@ -639,7 +589,7 @@ class DefectRoutingCase(unittest.TestCase):
         _code, lines = watch.run(
             "/proc", WS, procs=self.procs(), load="1",
             at="2026-11-18T10:00:00Z", live_count=3,
-            routes=ROUTES_MAIN, sender=self.sender,
+            routes=ROUTES_MAIN,
             item_poster=None)
         self.assertIn("item=unconfigured", lines[0])
 

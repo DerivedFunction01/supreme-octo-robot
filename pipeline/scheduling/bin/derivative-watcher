@@ -26,9 +26,7 @@ Actuations (each planted the cycle it is detected, never
 carried as a report for a later reader):
 - a staffed lane whose newest record is past its interval
   and is not a terminal hand-back gets a replacement order:
-  an attention item plus a bridge send to the lane's
-  resolved chat (the untracked routes file), falling back
-  to the coordinator chat, then the main chat;
+  an attention item on the register;
 - a finished lane's hand-back that names its next step
   gets that step commissioned the same way, once per
   hand-back record;
@@ -41,8 +39,8 @@ carried as a report for a later reader):
   An exhaustion claim additionally requires combination
   pricing on record; single-feature pricing is returned
   incomplete on sight. An incomplete hand-back is returned
-  on the spot: a return record in the watcher's state, an
-  attention item, and a send naming the missing pieces.
+  on the spot: a return record in the watcher's state and
+  an attention item naming the missing pieces.
 
 A lane is staffed when it has any work record, a chat in
 the routes file, or a goal file touched within its
@@ -195,21 +193,6 @@ def load_routes():
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def resolve_chat(routes, lane_slug):
-    """lane chat -> coordinator chat -> main chat, all from
-    the untracked routes file; None when nothing resolves
-    (the send is skipped and recorded — the attention item
-    still lands)."""
-    lanes = routes.get("lanes") or {}
-    if isinstance(lanes.get(lane_slug), str) and lanes[lane_slug]:
-        return lanes[lane_slug], "lane"
-    if isinstance(routes.get("coordinator"), str) and routes["coordinator"]:
-        return routes["coordinator"], "coordinator"
-    if isinstance(routes.get("main"), str) and routes["main"]:
-        return routes["main"], "main"
-    return None, "unrouted"
 
 
 # -- programme records ------------------------------------
@@ -424,46 +407,13 @@ def default_poster():
     return poster
 
 
-def default_sender():
-    """A bridge chat_send sender(chat_id, text, envelope)
-    through the harness connector client with this
-    watcher's caller token, or None when unconfigured."""
-    token_file = SCHED_ROOT / "ops-tokens" / ("%s.token" % CALLER)
-    if not token_file.is_file():
-        return None
-    client_mod = _load_module(
-        "connector_client",
-        SCHED_ROOT / "ops" / "bridge" / "connector_client.py",
-    )
-
-    def sender(chat_id, text, envelope_id):
-        token = token_file.read_text(encoding="utf-8").strip()
-        # The cycle's budget is the job's 300 s: the client's
-        # default patience (1200 s) is an interactive drain
-        # wait, and one undrained send at that patience eats
-        # the whole cycle. Ten seconds is long enough for a
-        # live drain to complete a send it has picked up; an
-        # undrained return is a wait, recorded as queued by
-        # the actuation, and the envelope dedupes the retry
-        # on the next cycle.
-        client = client_mod.Client(token=token, poll_seconds=10)
-        result = client.call(
-            "chat_send",
-            {"chat_id": chat_id, "text": text},
-            envelope_id=envelope_id,
-        )
-        return result
-
-    return sender
-
-
-def actuate(state, poster, sender, *, kind, lane_slug, title, text,
-            source_ref, routes):
-    """Plant one actuation: an attention item plus a bridge
-    send to the resolved chat. Outcomes recorded, never
-    raised."""
-    outcome = {"kind": kind, "lane": lane_slug, "item": None,
-               "send": None}
+def actuate(state, poster, *, kind, lane_slug, title,
+            source_ref):
+    """Plant one actuation: an attention item on the
+    register (attention fold A4: the item is the actuation's
+    only output — the bridge chat_send route is retired).
+    Outcomes recorded, never raised."""
+    outcome = {"kind": kind, "lane": lane_slug, "item": None}
     if poster is not None:
         try:
             poster(
@@ -488,30 +438,13 @@ def actuate(state, poster, sender, *, kind, lane_slug, title, text,
             outcome["item"] = "failed:%s" % type(exc).__name__
     else:
         outcome["item"] = "unconfigured"
-    chat_id, via = resolve_chat(routes, lane_slug)
-    if chat_id is None:
-        outcome["send"] = "unrouted"
-    elif sender is not None:
-        try:
-            result = sender(chat_id, text, source_ref)
-            if isinstance(result, dict) and result.get("undrained"):
-                # Queued at the bridge, not yet delivered:
-                # a wait, recorded as itself — never as a
-                # send that landed.
-                outcome["send"] = "queued:%s" % via
-            else:
-                outcome["send"] = "sent:%s" % via
-        except Exception as exc:  # queued/failed both recorded
-            outcome["send"] = "failed:%s" % type(exc).__name__
-    else:
-        outcome["send"] = "unconfigured"
     return outcome
 
 
 # -- the cycle ----------------------------------------------
 
 
-def run_cycle(now, poster=None, sender=None):
+def run_cycle(now, poster=None):
     root = programme_root()
     if not root.is_dir():
         raise FileNotFoundError("programme repo unreadable: %s" % root)
@@ -562,7 +495,7 @@ def run_cycle(now, poster=None, sender=None):
             )
             cycle["actuations"].append(
                 actuate(
-                    cycle, poster, sender,
+                    cycle, poster,
                     kind="watcher-defect",
                     lane_slug="01-coordinator",
                     title=(
@@ -570,16 +503,8 @@ def run_cycle(now, poster=None, sender=None):
                         "missed cycles (gap %ds) detected at %s"
                         % (missed, int(gap_s), now_iso)
                     ),
-                    text=(
-                        "Watcher defect: the programme "
-                        "watcher missed %d cycles (last "
-                        "heartbeat %s, gap %ds). Escalated to "
-                        "main per SPEC S8."
-                        % (missed, last_hb.isoformat(), int(gap_s))
-                    ),
                     source_ref="derivative-watcher-missed-%s"
                     % last_hb.strftime("%Y%m%dT%H%M%SZ"),
-                    routes=routes,
                 )
             )
 
@@ -651,7 +576,7 @@ def run_cycle(now, poster=None, sender=None):
                     commissioned[key] = now_iso
                     cycle["actuations"].append(
                         actuate(
-                            cycle, poster, sender,
+                            cycle, poster,
                             kind="commission-next-step",
                             lane_slug=slug,
                             title=(
@@ -659,15 +584,8 @@ def run_cycle(now, poster=None, sender=None):
                                 "named next step — %s"
                                 % (slug, nxt)
                             ),
-                            text=(
-                                "Lane %s finished (%s). Its "
-                                "hand-back names the next step: "
-                                "%s. Commissioned on the spot "
-                                "per SPEC S8." % (slug, verdict, nxt)
-                            ),
                             source_ref="derivative-watcher-next-%s"
                             % key.replace(":", "-"),
-                            routes=routes,
                         )
                     )
             elif is_handback and (
@@ -680,7 +598,7 @@ def run_cycle(now, poster=None, sender=None):
                     entry["state"] = "returned-incomplete"
                     cycle["actuations"].append(
                         actuate(
-                            cycle, poster, sender,
+                            cycle, poster,
                             kind="return-incomplete",
                             lane_slug=slug,
                             title=(
@@ -689,17 +607,8 @@ def run_cycle(now, poster=None, sender=None):
                                 % (slug, newest["path"],
                                    "; ".join(missing))
                             ),
-                            text=(
-                                "Hand-back returned incomplete "
-                                "on the spot (SPEC S8 checklist)"
-                                " — missing: %s. The verdict "
-                                "stands unaccepted until the "
-                                "record carries them."
-                                % "; ".join(missing)
-                            ),
                             source_ref="derivative-watcher-return-%s"
                             % key.replace(":", "-"),
-                            routes=routes,
                         )
                     )
                 elif not missing:
@@ -711,7 +620,7 @@ def run_cycle(now, poster=None, sender=None):
                     replaced[slug] = mark
                     cycle["actuations"].append(
                         actuate(
-                            cycle, poster, sender,
+                            cycle, poster,
                             kind="replace-lane",
                             lane_slug=slug,
                             title=(
@@ -721,18 +630,8 @@ def run_cycle(now, poster=None, sender=None):
                                 "the same movement"
                                 % (slug, mark, int(age_s))
                             ),
-                            text=(
-                                "Lane %s is past its 15-minute "
-                                "interval (newest record %s, "
-                                "age %ds, no terminal hand-back)"
-                                ". Replace it by a successor on "
-                                "the same goal in the same "
-                                "movement (SPEC S8)."
-                                % (slug, mark, int(age_s))
-                            ),
                             source_ref="derivative-watcher-replace-%s"
                             % slug,
-                            routes=routes,
                         )
                     )
         lane_states.append(entry)
@@ -777,9 +676,7 @@ def main(argv):
         return 2
     now = datetime.now(timezone.utc)
     try:
-        heartbeat = run_cycle(
-            now, poster=default_poster(), sender=default_sender()
-        )
+        heartbeat = run_cycle(now, poster=default_poster())
     except (OSError, ValueError) as exc:
         print("derivative-watcher defect: %s" % exc, file=sys.stderr)
         return 1

@@ -34,7 +34,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from datetime import UTC, datetime
+from datetime import datetime
 
 from attention import paths as _paths
 from attention.domain.catalogs import (
@@ -211,10 +211,6 @@ def _backfill_attention_fold(state: dict) -> None:
     path like every backfill: each leg keys on the
     un-migrated shape, so a second load changes nothing.
 
-    - Every send neither delivered nor already suppressed
-      is settled retired (the engine's settle_retired, so
-      the born-retired and migrated shapes are one shape);
-      delivered/suppressed history is untouched.
     - Frozen legacy handler_status entries for retired
       handlers are removed; handlers bound to dead chats
       are marked retired.
@@ -229,22 +225,14 @@ def _backfill_attention_fold(state: dict) -> None:
       declaration carrying the venue_fold_target marker;
       its declared venue is what the store's frozen copy
       lagged. No marker, no stamp."""
-    # Deferred: the waits engine and the supervision
-    # registry are services modules; the composition
-    # binds at call time, never at import time (the
-    # store seam loads under every service).
+    # Deferred: the supervision registry is a services
+    # module; the composition binds at call time, never
+    # at import time (the store seam loads under every
+    # service). (The fold's send-settle leg is gone with
+    # the ledger itself, attention fold A2: the store
+    # carries no sends, so there is nothing to settle.)
     from attention.services.measure import registry
-    from attention.services.waits import engine
 
-    fallback_at = datetime(2026, 11, 26, tzinfo=UTC)
-    for send in state.get("sends", []):
-        record = send.get("dispatch") or {}
-        if record.get("delivered_at") is not None:
-            continue
-        if record.get("suppressed_at") is not None:
-            continue
-        at = send.get("at")
-        engine.settle_retired(send, at if isinstance(at, datetime) else fallback_at)
     statuses = state.get("handler_status")
     if isinstance(statuses, dict):
         for handle in _FOLD_FROZEN_STATUS_HANDLES:

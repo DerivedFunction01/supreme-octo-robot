@@ -9,20 +9,18 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from attention.domain import attention as dom
-from attention.services.dispatch import dispatch
 from attention.services.measure import registry, staffing
-from attention.services.waits import engine
 
 # ----------------------------------------------------------------
 # Staffing actuation (supervision plan Step 3): the Step 2
 # rows a defect leaves standing actuate on the tick — a
-# steer to the owning coordinator through the dispatch
-# path, re-posted on the registry reminder cadence until
-# a later measure clears the row, escalating to main
-# past the registry escalation bound naming the
-# coordinator's non-response. Steers are app-issued
-# records in the attention store (the sends ledger),
-# visible in the app — not cron chat messages. The
+# steer to the owning coordinator, re-posted on the
+# registry reminder cadence until a later measure clears
+# the row, escalating to main past the registry
+# escalation bound naming the coordinator's
+# non-response. Steers are app-issued records in the
+# attention store (the actuation ledgers), visible in
+# the app — not cron chat messages. The
 # hard-stop floor is structural: only the two measure
 # kinds actuate, and a row naming a hard-stop class
 # never does. Prerequisite-due work rides the frontier
@@ -360,7 +358,12 @@ def _actuate_rows(
     row, escalating to main past the registry
     escalation bound. A row the measure no longer
     raises leaves the ledger. The caller filters kinds
-    and gates classes before handing rows in."""
+    and gates classes before handing rows in.
+    Attention fold A2: the steer is the ledger entry —
+    delivery is retired, so no send is minted; the
+    entry carries the steer's handle, target, and text
+    (summary + detail) beside the cadence and
+    escalation stamps."""
     ledger = state.setdefault(ledger_name, {})
     changed = False
     for key in list(ledger):
@@ -381,18 +384,6 @@ def _actuate_rows(
             )
             if handler is not None and handler.get("retired"):
                 continue
-        if entry and entry.get("send_id"):
-            prior = next(
-                (x for x in state.get("sends", []) if x["id"] == entry["send_id"]),
-                None,
-            )
-            if prior is not None and dispatch.state_of(prior, now) in (
-                "undispatched",
-                "claimed",
-            ):
-                # The last steer still stands undelivered
-                # in the queue; a twin mint helps no one.
-                continue
         bound = _staffing_bound_hours(slug)
         first_seen = (entry or {}).get("first_seen_at")
         escalated = bool(
@@ -403,24 +394,21 @@ def _actuate_rows(
         send_handle, target = _staffing_route(row, slug)
         if escalated:
             target = "main"
+        elif target is None:
+            # The route named no bundle: the steer stands
+            # on the handle itself (the retired send's
+            # derived target).
+            target = send_handle
         summary, detail = steer_fn(row, slug, escalated, bound)
-        send = engine.record_send(
-            state,
-            "continuation",
-            send_handle,
-            {"summary": summary, "detail": detail},
-            now,
-            rule_id=rule_id,
-            target=target,
-        )
-        if send is None:
-            continue
         ledger[key] = {
             "first_seen_at": first_seen or now,
             "last_ping_at": now,
             "pings": (entry or {}).get("pings", 0) + 1,
-            "send_id": send["id"],
             "escalated": escalated,
+            "handle": send_handle,
+            "target": target,
+            "summary": summary,
+            "detail": detail,
         }
         changed = True
     return changed

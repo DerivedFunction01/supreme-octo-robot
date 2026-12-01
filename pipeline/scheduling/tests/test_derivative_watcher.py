@@ -1,6 +1,6 @@
 """Pins for bin/derivative-watcher, a programme's SPEC
 S8 external watcher: fixture programme
-trees in scratch, fixed clocks, fake poster/sender seams —
+trees in scratch, fixed clocks, a fake poster seam —
 the zero-staffed clean run, the past-interval replacement,
 the hand-back checklist returns, the next-step commission,
 and the missed-cycle escalation.
@@ -38,14 +38,9 @@ def write(path, text):
 class FakeSeams:
     def __init__(self):
         self.items = []
-        self.sends = []
 
     def poster(self, payload, at):
         self.items.append(payload)
-
-    def sender(self, chat_id, text, envelope_id):
-        self.sends.append((chat_id, text, envelope_id))
-        return {"ok": True}
 
 
 class WatcherCase(unittest.TestCase):
@@ -83,9 +78,7 @@ class WatcherCase(unittest.TestCase):
         os.environ.update(self._old_env)
 
     def cycle(self, now=NOW):
-        return MOD.run_cycle(
-            now, poster=self.seams.poster, sender=self.seams.sender
-        )
+        return MOD.run_cycle(now, poster=self.seams.poster)
 
     def test_zero_staffed_lanes_run_clean(self):
         hb = self.cycle()
@@ -261,15 +254,15 @@ class WatcherCase(unittest.TestCase):
 
 
 class DefaultSeamTests(unittest.TestCase):
-    """The default actuation seams bind the live APIs they
-    name: the attention ingest as services.writes, ridden
+    """The default actuation seam binds the live API it
+    names: the attention ingest as services.writes, ridden
     through the folded store's posting seam (lib/attention
-    posting, over attention.db), and the bridge
-    connector client as Client(token=...) with
-    call(tool, args, envelope_id=). The cycle pins inject
-    fakes, so these two pins are the only guard against a
-    seam going stale against a renamed API — the failure
-    the first non-vacuous cycle recorded."""
+    posting, over attention.db). The cycle pins inject
+    fakes, so this pin is the only guard against the seam
+    going stale against a renamed API \u2014 the failure the
+    first non-vacuous cycle recorded. (Attention fold A4
+    retired the second seam, the bridge chat_send sender:
+    an actuation's only output is the item.)"""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -320,74 +313,30 @@ class DefaultSeamTests(unittest.TestCase):
             store_path, include_archived=True)]
         self.assertIn("watcher-pin:lane-04", refs)
 
-    def test_default_sender_binds_the_current_client(self):
-        import importlib.util as iu
-
-        real_spec = iu.spec_from_file_location(
-            "connector_client",
-            MOD.SCHED_ROOT / "ops" / "bridge" / "connector_client.py")
-        real = iu.module_from_spec(real_spec)
-        real_spec.loader.exec_module(real)
-        self.assertTrue(hasattr(real, "Client"))
-        self.assertFalse(hasattr(real, "ConnectorClient"))
-
-        calls = {}
-
-        class FakeClient:
-            def __init__(self, token=None, poll_seconds=None):
-                calls["token"] = token
-                calls["poll_seconds"] = poll_seconds
-
-            def call(self, tool, args, envelope_id=None):
-                calls["call"] = (tool, args, envelope_id)
-                return {"ok": True}
-
-        class FakeModule:
-            Client = FakeClient
-
-        root = self.tmp / "sched"
-        write(root / "ops-tokens" / "derivative-watcher.token",
-              "pin-token\n")
-        old_root, old_load = MOD.SCHED_ROOT, MOD._load_module
-        MOD.SCHED_ROOT = root
-        MOD._load_module = lambda name, path: FakeModule()
-        try:
-            sender = MOD.default_sender()
-        finally:
-            MOD.SCHED_ROOT, MOD._load_module = old_root, old_load
-        self.assertIsNotNone(sender)
-        out = sender("chat-1", "hello", "env-1")
-        self.assertEqual(out, {"ok": True})
-        self.assertEqual(calls["token"], "pin-token")
-        # The cycle's budget is the job's 300 s; the client's
-        # default patience is 1200 s. The sender binds a
-        # patience that fits the cycle.
-        self.assertEqual(calls["poll_seconds"], 10)
-        self.assertEqual(
-            calls["call"],
-            ("chat_send", {"chat_id": "chat-1", "text": "hello"}, "env-1"))
-
-    def test_actuate_records_an_undrained_send_as_queued(self):
+    def test_actuate_records_the_item_outcome_only(self):
+        # Attention fold A4: an actuation's only output is
+        # the attention item — the outcome carries no send
+        # field, and no sender seam exists to call.
+        os.environ["DERIVATIVE_WATCHER_PROGRAMME"] = str(
+            self.tmp / "programme")
         state = {"now_iso": iso(NOW)}
-        routes = {"lanes": {"04-ir-cascade": "chat-1"}}
-
-        def undrained(chat_id, text, envelope_id):
-            return {"undrained": True, "request_id": "r1"}
-
         outcome = MOD.actuate(
-            state, None, undrained, kind="replace",
-            lane_slug="04-ir-cascade", title="t", text="x",
-            source_ref="watcher-pin:undrained", routes=routes)
-        self.assertEqual(outcome["send"], "queued:lane")
+            state, None, kind="replace",
+            lane_slug="04-ir-cascade", title="t",
+            source_ref="watcher-pin:no-poster")
+        self.assertEqual(
+            outcome,
+            {"kind": "replace", "lane": "04-ir-cascade",
+             "item": "unconfigured"})
 
-        def drained(chat_id, text, envelope_id):
-            return {"ok": True}
-
+        posted = []
         outcome = MOD.actuate(
-            state, None, drained, kind="replace",
-            lane_slug="04-ir-cascade", title="t", text="x",
-            source_ref="watcher-pin:drained", routes=routes)
-        self.assertEqual(outcome["send"], "sent:lane")
+            state, lambda payload, at: posted.append(payload),
+            kind="replace",
+            lane_slug="04-ir-cascade", title="t",
+            source_ref="watcher-pin:posted")
+        self.assertEqual(outcome["item"], "posted")
+        self.assertEqual(len(posted), 1)
 
 
 if __name__ == "__main__":

@@ -1,20 +1,21 @@
 """Options shape v2 pins (plan Step 4): the write path.
 
 Ingest accepts {id, label, effect} options — effect
-optional, defaulting to the verdict-send statement (the
-label) — and an item-level mode (single | multi,
-default single). apply_item_action validates picks by
-mode: single takes exactly one known id (the pre-v2
-behaviour, pinned here against legacy-shaped items),
-multi takes a non-empty subset; the decision record
-and the owner action carry option_ids beside the
-legacy option_id (the pick when exactly one id is
-picked, else None); one verdict send names every
-picked label; rule_it under multi stores the picked
-set on its shadow rule. The CLI round-trips the effect
-segment and --mode. Fixture state only — the store
-seam's empty state plus one handler, built in memory;
-never a live store.
+optional, defaulting to the label — and an item-level
+mode (single | multi, default single).
+apply_item_action validates picks by mode: single
+takes exactly one known id (the pre-v2 behaviour,
+pinned here against legacy-shaped items), multi takes
+a non-empty subset; the decision record and the owner
+action carry option_ids beside the legacy option_id
+(the pick when exactly one id is picked, else None);
+rule_it under multi stores the picked set on its
+shadow rule. Delivery is retired (attention fold A2):
+a pick mints no send, and the decision's send_id is
+None. The CLI round-trips the effect segment and
+--mode. Fixture state only — the store seam's empty
+state plus one handler, built in memory; never a live
+store.
 """
 
 import sys
@@ -129,7 +130,7 @@ class SinglePickTests(unittest.TestCase):
         del item["mode"]
         return item
 
-    def test_single_pick_records_and_dispatches_as_before(self):
+    def test_single_pick_records_as_before(self):
         state = _state()
         self._legacy_item(state)
         standing_rules = list(state["action_rules"])
@@ -139,11 +140,8 @@ class SinglePickTests(unittest.TestCase):
         self.assertEqual(decision["verb"], "pick")
         self.assertEqual(decision["option_id"], "opt-b")
         self.assertEqual(decision["option_ids"], ["opt-b"])
-        self.assertEqual(len(state["sends"]), 1)
-        send = state["sends"][0]
-        self.assertEqual(send["id"], decision["send_id"])
-        self.assertEqual(send["rule_id"], "owner:pick")
-        self.assertIn("Route B", send["text"])
+        self.assertIsNone(decision["send_id"])
+        self.assertEqual(state["sends"], [])
         (entry,) = state["owner_actions"]
         self.assertEqual(entry["option_id"], "opt-b")
         self.assertEqual(entry["option_ids"], ["opt-b"])
@@ -169,7 +167,7 @@ class MultiPickTests(unittest.TestCase):
         self.state = _state()
         _post(self.state, {"options": OPTIONS, "mode": "multi"})
 
-    def test_multi_pick_records_the_set_and_sends_one_verdict(self):
+    def test_multi_pick_records_the_set(self):
         item = _act(
             self.state, {"verb": "pick", "option_ids": ["opt-c", "opt-a"]}
         )
@@ -179,12 +177,8 @@ class MultiPickTests(unittest.TestCase):
         # option order, not the payload's order.
         self.assertEqual(decision["option_ids"], ["opt-a", "opt-c"])
         self.assertIsNone(decision["option_id"])
-        self.assertEqual(len(self.state["sends"]), 1)
-        send = self.state["sends"][0]
-        self.assertEqual(send["id"], decision["send_id"])
-        self.assertIn("Route A", send["text"])
-        self.assertIn("Route C", send["text"])
-        self.assertNotIn("Route B", send["text"])
+        self.assertIsNone(decision["send_id"])
+        self.assertEqual(self.state["sends"], [])
         (entry,) = self.state["owner_actions"]
         self.assertEqual(entry["option_ids"], ["opt-a", "opt-c"])
         self.assertIsNone(entry["option_id"])
@@ -193,8 +187,7 @@ class MultiPickTests(unittest.TestCase):
         item = _act(self.state, {"verb": "pick", "option_id": "opt-b"})
         self.assertEqual(item["decision"]["option_ids"], ["opt-b"])
         self.assertEqual(item["decision"]["option_id"], "opt-b")
-        self.assertEqual(len(self.state["sends"]), 1)
-        self.assertIn("Route B", self.state["sends"][0]["text"])
+        self.assertEqual(self.state["sends"], [])
 
     def test_multi_pick_unknown_id_refused(self):
         with self.assertRaises(Validation):
@@ -208,10 +201,10 @@ class MultiPickTests(unittest.TestCase):
             _act(self.state, {"verb": "pick"})
         self.assertEqual(self.state["sends"], [])
 
-    def test_multi_pick_replay_records_and_sends_nothing_twice(self):
+    def test_multi_pick_replay_records_nothing_twice(self):
         _act(self.state, {"verb": "pick", "option_ids": ["opt-a", "opt-c"]})
         _act(self.state, {"verb": "pick", "option_ids": ["opt-c", "opt-a"]})
-        self.assertEqual(len(self.state["sends"]), 1)
+        self.assertEqual(self.state["sends"], [])
         self.assertEqual(len(self.state["owner_actions"]), 1)
 
     def test_changed_multi_pick_replaces_the_standing_decision(self):
@@ -219,7 +212,7 @@ class MultiPickTests(unittest.TestCase):
         item = _act(self.state, {"verb": "pick", "option_ids": ["opt-b"]})
         self.assertEqual(item["decision"]["option_ids"], ["opt-b"])
         self.assertEqual(item["decision"]["option_id"], "opt-b")
-        self.assertEqual(len(self.state["sends"]), 2)
+        self.assertEqual(self.state["sends"], [])
         self.assertEqual(len(item["decision_history"]), 1)
         self.assertEqual(
             item["decision_history"][0]["option_ids"], ["opt-a", "opt-c"]
@@ -230,10 +223,7 @@ class MultiPickTests(unittest.TestCase):
             self.state, {"verb": "rule_it", "option_ids": ["opt-b", "opt-c"]}
         )
         self.assertEqual(item["decision"]["option_ids"], ["opt-b", "opt-c"])
-        self.assertEqual(len(self.state["sends"]), 1)
-        send = self.state["sends"][0]
-        self.assertIn("Route B", send["text"])
-        self.assertIn("Route C", send["text"])
+        self.assertEqual(self.state["sends"], [])
         (rule,) = [
             r for r in self.state["action_rules"] if r["created_from"] == "rule_it"
         ]

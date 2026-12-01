@@ -1,10 +1,12 @@
 """Owner-action pins for the waits/actions service: a
 rule_it tap is two acts in one (§1.13, D-A8's sibling) —
-the pick lands as the item's verdict (send written,
-decision recorded) AND the standing rule is created in
-shadow on the item's handle + kind with the picked
-option. A plain pick is the control: the same verdict
-lands and no rule is created. Fixture state only: the
+the pick lands as the item's verdict (decision recorded;
+delivery is retired, attention fold A2, so the decision's
+send_id is None and no send is minted) AND the standing
+rule is created in shadow on the item's handle + kind
+with the picked option. A plain pick is the control: the
+same verdict lands and no rule is created. Fixture state
+only: the
 store seam's empty state plus one handler and one
 decision item, built in memory — never a live store.
 """
@@ -73,17 +75,13 @@ class RuleItTests(unittest.TestCase):
         standing = len(state["action_rules"])
         item = _act(state, "rule_it")
         # The verdict half: triage done, decision recorded
-        # against the send that carries the picked label.
+        # (no send carries it any more — A2).
         self.assertEqual(item["triage"], "done")
         decision = item["decision"]
         self.assertEqual(decision["verb"], "rule_it")
         self.assertEqual(decision["option_id"], "opt-b")
-        self.assertIsNotNone(decision["send_id"])
-        self.assertEqual(len(state["sends"]), 1)
-        send = state["sends"][0]
-        self.assertEqual(send["id"], decision["send_id"])
-        self.assertEqual(send["rule_id"], "owner:rule_it")
-        self.assertIn("Route B", send["text"])
+        self.assertIsNone(decision["send_id"])
+        self.assertEqual(len(state["sends"]), 0)
         # The rule half: one new shadow rule on handle +
         # kind, standing for the pick of the chosen option.
         self.assertEqual(len(state["action_rules"]), standing + 1)
@@ -103,10 +101,8 @@ class RuleItTests(unittest.TestCase):
         item = _act(state, "pick")
         self.assertEqual(item["triage"], "done")
         self.assertEqual(item["decision"]["verb"], "pick")
-        self.assertIsNotNone(item["decision"]["send_id"])
-        self.assertEqual(len(state["sends"]), 1)
-        self.assertEqual(state["sends"][0]["rule_id"], "owner:pick")
-        self.assertIn("Route B", state["sends"][0]["text"])
+        self.assertIsNone(item["decision"]["send_id"])
+        self.assertEqual(len(state["sends"]), 0)
         self.assertEqual(state["action_rules"], standing)
 
 

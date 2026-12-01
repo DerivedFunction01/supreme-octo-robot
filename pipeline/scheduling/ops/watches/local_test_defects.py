@@ -31,7 +31,7 @@ Three pieces:
   in the watcher's own state file (untracked, named in
   the job entry's state_paths). An entry is born `open`
   when its defect is raised, with the finding and the
-  routing outcomes. It closes only through the watcher's
+  raise's item outcome. It closes only through the watcher's
   `disposition` verb, which writes the reason, the actor,
   and the stamp into the record. A reappearing episode
   whose signature carries a closed entry with a reason is
@@ -67,19 +67,6 @@ ITEM_SOURCE_PREFIX = "local-test-watch-"
 ROUTING_WORKHORSE = "scheduler"
 DISPOSITION_KIND = "legitimate-tooling"
 ATTENTION_STATE_ENV = "LOCAL_TEST_WATCH_ATTENTION_STATE"
-
-
-def send_outcome(sender, chat_id, text, envelope_id):
-    """One connector send's outcome token: queued when
-    the sender queues it, failed when it raises or
-    refuses — a send never propagates an exception into
-    the watcher's cycle."""
-    try:
-        if sender(chat_id, text, envelope_id):
-            return "queued"
-    except Exception:
-        pass
-    return "failed"
 
 
 def source_ref(sig):

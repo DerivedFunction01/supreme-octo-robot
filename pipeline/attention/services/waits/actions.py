@@ -9,7 +9,7 @@ from datetime import datetime
 
 from attention.domain import attention as dom
 from attention.errors import Conflict, NotFound, Validation
-from attention.services.waits import engine, fulfillment
+from attention.services.waits import fulfillment
 from attention.settings import Settings
 
 DECISION_VERBS = (
@@ -107,39 +107,6 @@ def _record(
     }
     state.setdefault("owner_actions", []).append(entry)
     return entry
-
-
-def _verdict_handle(state, item) -> str:
-    """The handle a verdict is recorded on (attention
-    fold, step 2): the item's own handler when it is
-    registered and live; an unregistered or retired
-    handler's verdict falls back to `main`, so it lands
-    on the main handler's digest items — never
-    unsent-invisible in a dead chat."""
-    handler = next(
-        (h for h in state.get("handlers", []) if h["handle"] == item["handle"]),
-        None,
-    )
-    if handler is None or handler.get("retired"):
-        return "main"
-    return item["handle"]
-
-
-def _send_verdict(state, item, verb, note, now, template="verdict"):
-    slots = {"summary": item["title"], "verb": dom.VERB_LABELS.get(verb, verb)}
-    if template == "verdict":
-        slots["note"] = note or ""
-    elif template == "reply":
-        slots = {"summary": item["title"], "note": note or ""}
-    return engine.record_send(
-        state,
-        template,
-        _verdict_handle(state, item),
-        slots,
-        now,
-        rule_id=f"owner:{verb}",
-        wait_id=item.get("wait_id"),
-    )
 
 
 def _count_tap(state: dict, item: dict, verb: str, now: datetime) -> None:
@@ -464,7 +431,7 @@ def apply_item_action(
         verb_effective = "approve_once"
     else:
         verb_effective = verb
-    send = _apply_effects(
+    _apply_effects(
         state, item, wait, verb_effective, option_id, picks, note, payload, now
     )
     if item.get("triage") == "done":
@@ -489,7 +456,10 @@ def apply_item_action(
             "option_id": option_id,
             "option_ids": picks,
             "note": note,
-            "send_id": send["id"] if send else None,
+            # Delivery retired (fold A2): the field stays
+            # in the record shape, always None — no send is
+            # minted for a verdict any more.
+            "send_id": None,
         }
     if payload.get("make_rule"):
         created_rule = _promote(state, item, verb, now, option_id, picks)
@@ -517,8 +487,9 @@ def apply_item_action(
 
 
 def _apply_effects(state, item, wait, verb, option_id, picks, note, payload, now):
-    """State changes per verb. The send is written here,
-    after the verdict is recorded on the item/wait."""
+    """State changes per verb. The verdict is recorded on
+    the item/wait by the caller; delivery is retired
+    (attention fold A2), so no branch writes a send."""
     if verb in ("approve_once", "deny"):
         if wait is not None and wait["decision"] in ("pending", "surfaced"):
             wait["decision"] = (
@@ -527,12 +498,8 @@ def _apply_effects(state, item, wait, verb, option_id, picks, note, payload, now
             wait["decided_at"] = now
             wait["owner_note"] = note
         item["triage"] = "done"
-        return _send_verdict(state, item, verb, note, now)
     elif verb in ("pick", "rule_it"):
         item["triage"] = "done"
-        picked = set(picks)
-        labels = [o["label"] for o in item.get("options") or [] if o["id"] in picked]
-        label = ", ".join(labels) if labels else (option_id or "")
         if verb == "rule_it":
             _create_rule(
                 state,
@@ -544,44 +511,20 @@ def _apply_effects(state, item, wait, verb, option_id, picks, note, payload, now
                 option_id=option_id,
                 option_ids=picks,
             )
-        return _send_verdict(state, item, verb, label or "", now)
     elif verb == "accept":
         item["triage"] = "done"
-        return _send_verdict(state, item, verb, note, now)
     elif verb == "reject":
         item["triage"] = "done"
-        return _send_verdict(state, item, verb, note, now)
     elif verb == "modify":
-        _send_verdict(state, item, verb, note, now, template="reply")
+        pass  # the reply text was the send; the note rides
+        # the decision record the caller writes.
     elif verb == "reply":
-        _send_verdict(state, item, verb, note, now, template="reply")
-        if _verdict_handle(state, item) != "main":
-            # Decision 1: replies route direct to the
-            # owning thread; main is copied on each.
-            label = next(
-                (
-                    h["label"]
-                    for h in state["handlers"]
-                    if h["handle"] == item["handle"]
-                ),
-                item["handle"],
-            )
-            engine.record_send(
-                state,
-                "reply",
-                "main",
-                {
-                    "summary": f"Copy of a reply to {label} — {item['title']}",
-                    "note": note or "",
-                },
-                now,
-                rule_id="owner:reply-copy",
-            )
+        pass  # both copies were sends; the note rides the
+        # decision record the caller writes.
     elif verb == "push":
-        return _send_verdict(state, item, verb, note, now)
+        pass  # the push was a send; nothing else moved.
     elif verb == "close_on_verify":
         item["triage"] = "done"
-        return _send_verdict(state, item, verb, note, now)
     elif verb == "accept_proposal":
         proposal = item.get("proposal") or {}
         _create_rule(
@@ -624,12 +567,13 @@ def _apply_effects(state, item, wait, verb, option_id, picks, note, payload, now
             now,
         )
     elif verb in ("continue", "go", "accept_review", "reject_incomplete"):
-        _send_verdict(state, item, verb, note, now)
+        pass  # the verdict was the send; the decision
+        # record the caller writes is its whole effect.
     elif verb == "close":
         item["triage"] = "done"
-        return _send_verdict(state, item, verb, note, now)
     elif verb == "park":
-        _send_verdict(state, item, verb, note, now)
+        pass  # the park note was the send; it rides the
+        # decision record the caller writes.
 
 
 def _window_start(now: datetime, windows: tuple, tz=None) -> datetime:
@@ -645,7 +589,8 @@ def apply_handler_action(
 ) -> dict:
     """Handler-level verbs: status ping, parallelize,
     the pass commissions, directed control. Each records
-    an owner action and dispatches."""
+    an owner action; delivery is retired (attention fold
+    A2), so no verb dispatches a send."""
     from attention.services.reads import model as _reads_model
 
     if handle not in {h["handle"] for h in state["handlers"]}:
@@ -657,13 +602,7 @@ def apply_handler_action(
             [{"field": "verb", "message": "verb not served for a handler"}],
         )
     note = payload.get("note") or ""
-    status = state.get("handler_status", {}).get(handle) or {}
-    summary = status.get("summary") or handle
     handler = next(h for h in state["handlers"] if h["handle"] == handle)
-    # The main fallback (attention fold, step 2): a
-    # retired handler's sends are recorded on `main`,
-    # never addressed to its dead chat.
-    send_handle = "main" if handler.get("retired") else handle
     if verb == "status_ping":
         pings = state.setdefault("pings", {})
         mine = pings.setdefault(handle, {"count": 0, "last_at": None})
@@ -676,15 +615,6 @@ def apply_handler_action(
             raise Conflict("A status ping already went out this digest window.")
         mine["count"] += 1
         mine["last_at"] = now
-        kind = "status-ping" if mine["count"] == 1 else "status-ping-urgent"
-        engine.record_send(
-            state,
-            kind,
-            send_handle,
-            {"summary": summary},
-            now,
-            rule_id="owner:status_ping",
-        )
     elif verb == "parallelize":
         from attention.services.reads.digest import topic_of
 
@@ -692,14 +622,6 @@ def apply_handler_action(
             "at": now,
             "handle": handle,
         }
-        engine.record_send(
-            state,
-            "parallelize",
-            send_handle,
-            {"summary": summary},
-            now,
-            rule_id="owner:parallelize",
-        )
     elif verb in PASS_VERBS:
         item = {
             "id": f"{handle}:commission:{verb}:{_new_action_id(state)}",
@@ -722,19 +644,11 @@ def apply_handler_action(
             "options": [],
         }
         state["items"].append(item)
-        engine.record_send(
-            state,
-            "commission",
-            send_handle,
-            {"summary": item["title"]},
-            now,
-            rule_id=f"owner:{verb}",
-        )
     elif verb == "leave_it":
-        pass  # a bookmark even at status level: recorded, sends nothing
+        pass  # a bookmark even at status level: recorded only
     else:  # directed control + status quick verbs
-        pseudo = {"title": summary, "handle": handle, "wait_id": None}
-        _send_verdict(state, pseudo, verb, note, now)
+        pass  # the instruction was the send; the owner
+        # action recorded below is its whole effect now.
     entry = _record(
         state,
         now,

@@ -106,12 +106,18 @@ def overdue(state, now):
     return staffing_plans._overdue_rows(state, now)
 
 
-def sweep_sends(state):
-    return [
-        s
-        for s in state.get("sends") or []
-        if s.get("rule_id") == continuation.SWEEP_RULE_ID
-    ]
+def sweep_steers(state):
+    """The sweep ledger's entries, in insertion order:
+    one entry per standing row, its `text` the latest
+    steer's summary + detail (attention fold A2: a
+    steer is a ledger entry, not a send)."""
+    steers = []
+    for entry in (state.get(continuation.SWEEP_LEDGER) or {}).values():
+        entry = dict(entry)
+        entry["text"] = "%s %s" % (
+            entry.get("summary") or "", entry.get("detail") or "")
+        steers.append(entry)
+    return steers
 
 
 class ParserForms(unittest.TestCase):
@@ -203,17 +209,17 @@ class Actuation(unittest.TestCase):
     def test_steer_names_overdue_step_as_commission(self):
         state = snapshot_state(BRACKET_PLAN, "2026-11-24-estimate-rule.md")
         self.assertTrue(continuation.run_sweep_pass(state, Settings(), at(50)))
-        sends = sweep_sends(state)
-        self.assertEqual(len(sends), 1)
-        send = sends[0]
-        self.assertEqual(send["handle"], "@specimen-platform")
+        steers = sweep_steers(state)
+        self.assertEqual(len(steers), 1)
+        steer = steers[0]
+        self.assertEqual(steer["handle"], "@specimen-platform")
         self.assertIn(
-            "Staffing commission — staff: step 1 (Spec text)", send["text"]
+            "Staffing commission — staff: step 1 (Spec text)", steer["text"]
         )
-        self.assertIn("Estimate rule — system enforcement build", send["text"])
-        # A second pass on the same tick mints no twin.
+        self.assertIn("Estimate rule — system enforcement build", steer["text"])
+        # A second pass on the same tick posts no twin.
         self.assertFalse(continuation.run_sweep_pass(state, Settings(), at(50)))
-        self.assertEqual(len(sweep_sends(state)), 1)
+        self.assertEqual(len(sweep_steers(state)), 1)
 
     def test_owner_only_step_stands_in_view_but_never_steers(self):
         state = snapshot_state(PROPOSED_PLAN, "2026-11-20-proposed-plan.md")
@@ -229,7 +235,7 @@ class Actuation(unittest.TestCase):
         )
         # And no coordinator is steered for the owner's act.
         self.assertFalse(continuation.run_sweep_pass(state, Settings(), now))
-        self.assertEqual(sweep_sends(state), [])
+        self.assertEqual(sweep_steers(state), [])
 
 
 class CollectorAttribution(unittest.TestCase):

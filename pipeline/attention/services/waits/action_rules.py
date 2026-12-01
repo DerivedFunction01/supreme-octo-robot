@@ -7,7 +7,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from attention.domain import attention as dom
-from attention.services.waits import engine
 from attention.services.waits.actions import _record, _window_start
 from attention.settings import Settings
 
@@ -39,19 +38,6 @@ def _approve_rules(state: dict, rules: list, now: datetime) -> list:
             )
             if standing is not None and standing["triage"] == "open":
                 standing["triage"] = "done"  # the rule decided what it stood for
-            engine.record_send(
-                state,
-                "verdict",
-                wait["handle"],
-                {
-                    "summary": wait["summary"],
-                    "verb": "Approve",
-                    "note": "under your standing rule",
-                },
-                now,
-                rule_id=rule["id"],
-                wait_id=wait["id"],
-            )
             _record(
                 state,
                 now,
@@ -170,17 +156,6 @@ def _r2(state: dict, rule: dict, settings: Settings, now: datetime) -> list:
                 note="stale status would draw a ping (R2)",
             )
         else:
-            kind = "status-ping" if mine["count"] == 1 else "status-ping-urgent"
-            target = "main" if mine["count"] >= 3 else None
-            engine.record_send(
-                state,
-                kind,
-                handle,
-                {"summary": record.get("summary") or handle},
-                now,
-                rule_id=rule["id"],
-                target=target,
-            )
             _record(
                 state,
                 now,

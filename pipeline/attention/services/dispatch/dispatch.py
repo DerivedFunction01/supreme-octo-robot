@@ -1,16 +1,17 @@
-"""The send-ledger dispatch lifecycle (spec §1.12).
+"""The send record's read form (spec §1.12).
 
-A recorded send is undispatched until one attributed
-consumer claims it; delivery exists only as that
-consumer's ack, carrying the chat surface's reference.
+Attention fold A2 retired the dispatch lifecycle: no
+consumer claims a send, no ack records a delivery, and
+nothing mints a send any more — the store carries no
+sends, and the historical ledger is archived. What
+remains is the read form over a send record — its
+dispatch state and the view the digest's sends section
+serves — for the records history still names.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
-from attention.errors import Conflict, NotFound, Validation
-from attention.settings import Settings
+from datetime import datetime
 
 LABELS = {
     "undispatched": "Undispatched",
@@ -71,96 +72,3 @@ def view(send: dict, now: datetime | None = None) -> dict:
         "suppressed_at": dispatch["suppressed_at"],
         "suppressed_reason": dispatch["suppressed_reason"],
     }
-
-
-def suppress(state: dict, send_id: str, payload: dict, now: datetime):
-    """Retire a moot send to a terminal not-dispatchable
-    state, with its reason on the record. A delivered
-    send's history is never rewritten."""
-    send = _find(state, send_id)
-    if state_of(send, now) == "delivered":
-        raise Conflict("A delivered send cannot be suppressed.")
-    reason = payload.get("reason")
-    if not isinstance(reason, str) or not reason.strip():
-        raise Validation(
-            "Suppression failed validation.",
-            [{"field": "reason", "message": "a reason is required"}],
-        )
-    dispatch = send.setdefault("dispatch", _blank())
-    dispatch["suppressed_at"] = now
-    dispatch["suppressed_reason"] = reason.strip()
-    return send
-
-
-def undispatched(state: dict, now: datetime) -> list:
-    """Claimable sends in ledger order (the drain order)."""
-    return [s for s in state.get("sends", []) if state_of(s, now) == "undispatched"]
-
-
-def _find(state: dict, send_id: str) -> dict:
-    for send in state.get("sends", []):
-        if send["id"] == send_id:
-            return send
-    raise NotFound("No such send.")
-
-
-def _consumer(payload: dict) -> str:
-    consumer = payload.get("consumer")
-    if not isinstance(consumer, str) or not consumer.strip():
-        raise Validation(
-            "Dispatch failed validation.",
-            [{"field": "consumer", "message": "is required"}],
-        )
-    return consumer.strip()
-
-
-def claim(state: dict, send_id: str, payload: dict, settings: Settings, now: datetime):
-    """Claim one send for a bounded lease."""
-    consumer = _consumer(payload)
-    send = _find(state, send_id)
-    current = state_of(send, now)
-    if current == "not_dispatchable":
-        raise Validation(
-            "Dispatch failed validation.",
-            [{"field": "send", "message": "shadow sends are not dispatchable"}],
-        )
-    if current == "delivered":
-        raise Conflict("That send has already been delivered.")
-    dispatch = {**_blank(), **(send.get("dispatch") or {})}
-    if current == "claimed":
-        if dispatch["consumer"] != consumer:
-            raise Conflict("That send is claimed by another consumer.")
-        send["dispatch"] = dispatch
-        return send
-    dispatch.update(
-        consumer=consumer,
-        claimed_at=now,
-        claim_expires_at=now + timedelta(minutes=settings.dispatch_claim_minutes),
-        attempts=dispatch["attempts"] + 1,
-    )
-    send["dispatch"] = dispatch
-    return send
-
-
-def ack(state: dict, send_id: str, payload: dict, now: datetime):
-    """Record delivery: the claiming consumer, before
-    expiry, with the chat surface's reference."""
-    consumer = _consumer(payload)
-    reference = payload.get("delivery_ref")
-    if not isinstance(reference, str) or not reference.strip():
-        raise Validation(
-            "Dispatch failed validation.",
-            [{"field": "delivery_ref", "message": "is required"}],
-        )
-    send = _find(state, send_id)
-    current = state_of(send, now)
-    if current == "delivered":
-        raise Conflict("That send has already been delivered.")
-    if current != "claimed":
-        raise Conflict("That send holds no live claim to acknowledge.")
-    dispatch = {**_blank(), **(send.get("dispatch") or {})}
-    if dispatch["consumer"] != consumer:
-        raise Conflict("That send is claimed by another consumer.")
-    dispatch.update(delivered_at=now, delivery_ref=reference.strip())
-    send["dispatch"] = dispatch
-    return send

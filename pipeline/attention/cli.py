@@ -138,18 +138,6 @@ def _resolve_item(args) -> int:
     return _emit(client.resolve_item(args.item_id, payload))
 
 
-def _dispatch_list(args) -> int:
-    return _emit(client.get_undispatched())
-
-
-def _dispatch_claim(args) -> int:
-    return _emit(client.claim_send(args.send_id, client.caller_name()))
-
-
-def _dispatch_ack(args) -> int:
-    return _emit(client.ack_send(args.send_id, client.caller_name(), args.delivery_ref))
-
-
 def _verify_status(args) -> int:
     return _emit(
         client.verify_status(
@@ -162,10 +150,6 @@ def _dispatch_fail(args) -> int:
     return _emit(
         client.report_dispatch_failure(args.send_id, client.caller_name(), args.reason)
     )
-
-
-def _dispatch_suppress(args) -> int:
-    return _emit(client.suppress_send(args.send_id, args.reason))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -244,23 +228,10 @@ def build_parser() -> argparse.ArgumentParser:
     dispatch = verbs.add_parser("dispatch", allow_abbrev=False).add_subparsers(
         dest="noun", required=True
     )
-    dispatch_list = dispatch.add_parser("list", allow_abbrev=False)
-    dispatch_list.set_defaults(run=_dispatch_list)
-    dispatch_claim = dispatch.add_parser("claim", allow_abbrev=False)
-    dispatch_claim.add_argument("send_id")
-    dispatch_claim.set_defaults(run=_dispatch_claim)
-    dispatch_ack = dispatch.add_parser("ack", allow_abbrev=False)
-    dispatch_ack.add_argument("send_id")
-    dispatch_ack.add_argument("--delivery-ref", required=True)
-    dispatch_ack.set_defaults(run=_dispatch_ack)
     dispatch_fail = dispatch.add_parser("fail", allow_abbrev=False)
     dispatch_fail.add_argument("send_id")
     dispatch_fail.add_argument("--reason", required=True)
     dispatch_fail.set_defaults(run=_dispatch_fail)
-    dispatch_suppress = dispatch.add_parser("suppress", allow_abbrev=False)
-    dispatch_suppress.add_argument("send_id")
-    dispatch_suppress.add_argument("--reason", required=True)
-    dispatch_suppress.set_defaults(run=_dispatch_suppress)
     return parser
 
 

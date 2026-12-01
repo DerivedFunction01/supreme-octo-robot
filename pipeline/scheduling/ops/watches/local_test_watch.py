@@ -68,11 +68,13 @@ ops-route and never warned; an ad-hoc sched-exec command flags
 normally; an unreadable ledger leaves the warning standing. A reappearing episode whose signature
 carries a closed, reasoned disposition is the same
 explained process: it raises nothing and prints one
-line saying so. A failed or unconfigured send never
+line saying so. A failed or unconfigured item post never
 fails the cycle — the printed line is the record, with
-the routing outcome for EACH destination on it (owning
-thread, main, defect item), so a silent drop is visible
-on the line itself.
+the defect item's outcome on it, so a silent drop is
+visible on the line itself. (Attention fold A4: the
+bridge chat_send copies to the owning thread and to main
+are retired; the defect item and the disposition entry
+are the sighting's only outputs.)
 
 Episode discipline: state/local-test-watch.json holds the
 active episode signatures (cwd + argv). A finding prints
@@ -133,9 +135,6 @@ episodes_mod = _importlib_util.module_from_spec(_episodes_spec)
 _episodes_spec.loader.exec_module(episodes_mod)
 
 REPO = paths.REPO_ROOT
-# The harness connector client lives with the bridge cluster
-# (ops/bridge/connector_client.py), not beside this watcher.
-BRIDGE_DIR = paths.BRIDGE_DIR
 WORKSPACE = paths.WORKSPACE_ROOT
 STATE = os.environ.get(
     "LOCAL_TEST_WATCH_STATE",
@@ -147,10 +146,6 @@ DISPOSITIONS = os.environ.get(
     "LOCAL_TEST_WATCH_DISPOSITIONS",
     os.path.join(paths.STATE_DIR,
                  "local-test-watch-dispositions.json"))
-TOKEN_FILE = os.environ.get(
-    "LOCAL_TEST_WATCH_TOKEN",
-    os.path.join(paths.STATE_DIR, "connector",
-                 "local-test-watch.token"))
 JOBS_DIR = os.environ.get(
     "LOCAL_TEST_WATCH_JOBS", paths.JOBS_DIR)
 PROC_ROOT = os.environ.get("LOCAL_TEST_WATCH_PROC", "/proc")
@@ -576,35 +571,8 @@ def save_state(episodes):
     paths.save_json(STATE, {"episodes": episodes})
 
 
-def default_sender():
-    """A connector sender for first-sighting warnings, or
-    None when no token is configured (print-only mode). The
-    token is read from its file at call time and never
-    printed. A short poll: queueing the bridged send IS the
-    routing — fulfillment rides the bridge drain, the
-    printed line is the immediate record."""
-    try:
-        with open(TOKEN_FILE, encoding="utf-8") as fh:
-            token = fh.read().strip()
-    except OSError:
-        return None
-    if not token:
-        return None
-    sys.path.insert(0, BRIDGE_DIR)
-    import connector_client
-
-    client = connector_client.Client(token=token, poll_seconds=5)
-
-    def send(chat_id, text, envelope_id):
-        client.call("chat_send", {"chat_id": chat_id, "text": text},
-                    envelope_id=envelope_id)
-        return True
-
-    return send
-
-
 def run(proc_root, workspace, procs=None, load=None, at=None,
-        live_count=None, routes=None, sender=None,
+        live_count=None, routes=None,
         item_poster=None, dispositions=None, ledger_lookup=None):
     """One cycle: returns (exit_code, report_lines).
 
@@ -661,7 +629,7 @@ def run(proc_root, workspace, procs=None, load=None, at=None,
             "defects": defects, "dispositions": dispositions,
             "ledger_lookup": ledger_lookup,
             "item_poster": item_poster, "routes": routes,
-            "sender": sender, "route": route, "label": label,
+            "route": route, "label": label,
             "programme": programme, "mode": mode,
             "strict": strict, "live_count": live_count,
             "load": load})
@@ -762,9 +730,8 @@ def main(argv=None):
         if result is None:
             return code
         return disposition_main(result)
-    sender = default_sender()
     code, lines = run(
-        PROC_ROOT, WORKSPACE, sender=sender,
+        PROC_ROOT, WORKSPACE,
         item_poster=defects.default_item_poster(REPO))
     for line in lines:
         print(line)

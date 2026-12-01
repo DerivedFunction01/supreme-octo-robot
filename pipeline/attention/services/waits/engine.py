@@ -1,7 +1,12 @@
 """The auto-apply engine (spec §1.10): the sweeper, as a job
 of this app. Waits are decided against the declarative rule
-set and current presence; posts render templates into the
-send ledger; every decision lands in the log.
+set and current presence; every decision lands in the log.
+
+Attention fold A2: delivery is retired — a post verdict is
+decided, guard-checked, logged, and stamped on the wait,
+but nothing mints a send. The send ledger is history: the
+migration archived it, the store carries no sends, and no
+code path writes one.
 """
 
 from __future__ import annotations
@@ -14,39 +19,6 @@ from attention.domain import attention as dom
 from attention.errors import Validation
 from attention.services.waits import facts as facts_mod
 from attention.settings import REPO_ROOT, Settings
-
-DISPATCH_RETIRED_REASON = (
-    "dispatch retired 2026-11-26 — supervision folded to wb + "
-    "gap-closure; owner items surface in the digest"
-)
-"""The retirement every post-fold send is born with, and
-the backfill settles the standing ledger with (attention
-fold plan, 2026-11-26, step 1)."""
-
-
-def settle_retired(send: dict, now: datetime) -> dict:
-    """Settle one send as retired at birth: the ledger
-    keeps the record (history + the sends read view), but
-    the send is never claimable and never enqueued — its
-    dispatch is suppressed with the retirement reason and
-    its outcome is "retired". Shadow sends are already
-    not dispatchable and keep their shape."""
-    if send.get("mode") == "shadow" or send.get("outcome") == "shadow":
-        return send
-    send["outcome"] = "retired"
-    dispatch = send.setdefault("dispatch", {})
-    dispatch.update(
-        consumer=None,
-        claimed_at=None,
-        claim_expires_at=None,
-        delivered_at=None,
-        delivery_ref=None,
-        bridge_request_id=None,
-        envelope_id=None,
-        suppressed_at=now,
-        suppressed_reason=DISPATCH_RETIRED_REASON,
-    )
-    return send
 
 
 def fact_hash(wait: dict) -> str:
@@ -107,50 +79,14 @@ def _pick_template_kind(rule: dict, mode: str, attempt: int) -> str | None:
     return action.get("template")
 
 
-def _new_send_id(state: dict) -> str:
-    top = 0
-    for send in state["sends"]:
-        sid = str(send.get("id", ""))
-        if sid.startswith("s") and sid[1:].isdigit():
-            top = max(top, int(sid[1:]))
-    return f"s{top + 1:04d}"
-
-
-def _stamp_text(text: str, rule_id: str, wait_id: str | None, send_id: str) -> str:
-    """The delivery-side provenance stamp: a
-    delivered send arrives in a chat carrying only its
-    text — the bridge record's meta (source, rule,
-    template) never reaches the delivered message, and
-    the channel stamps the executing chat's identity,
-    not the minter's. So a machinery-fired send names
-    its true origin IN the text, the one surface that
-    survives any relay, including a human re-posting
-    the text from their own chat: the machinery, its
-    rule, and the send id a lane can check against the
-    ledger. An owner's own act (rule owner:*) is
-    unstamped — its text's claim is true, and the
-    ledger is its proof."""
-    if rule_id.startswith("owner:"):
-        return text
-    if wait_id:
-        stamp = (
-            f"[Provenance: owner-attention dispatch — wait {wait_id} post, "
-            f"written by its poster, fired by the waits engine under rule "
-            f"{rule_id} · send {send_id}]"
-        )
-    else:
-        stamp = (
-            f"[Provenance: owner-attention machinery — fired under rule "
-            f"{rule_id} · send {send_id}. Machinery traffic, not an owner "
-            f"or coordinator act.]"
-        )
-    return f"{text}\n{stamp}"
-
-
-def _record_post(state, rule, wait, values, now, shadow: bool):
-    """Render the rule's post into the send ledger (written
-    before any dispatch). Returns the send, or a
-    guard-block reason string."""
+def _post_blocked_reason(state, rule, wait, now, shadow: bool):
+    """Why a post verdict does not fire, or None when it
+    would: the rule's template must exist and, for an
+    active rule, the domain's post guards must pass (the
+    guards read the historical sends — repeat caps are a
+    property of what was already posted). Attention fold
+    A2: a post that passes is logged and stamped on the
+    wait by evaluate_waits; it mints no send."""
     rule = dom.normalize_rule(rule)
     mode = state["presence"]["mode"]
     prior = sum(
@@ -161,116 +97,16 @@ def _record_post(state, rule, wait, values, now, shadow: bool):
         and s.get("mode") == "active"
     )
     kind = _pick_template_kind(rule, mode, prior + 1)
-    template = _template_for(state, kind)
-    if template is None:
+    if _template_for(state, kind) is None:
         return "no_template"
     if not shadow:
-        blocked = dom.post_blocked(rule, wait, state["sends"], now, kind)
-        if blocked:
-            return blocked
-    action = rule["action"]
-    bindings = action.get("slots") or {}
-    slots = {}
-    for slot in template.get("slots", []):
-        binding = bindings.get(slot, slot)
-        slots[slot] = values.get(binding, binding)
-    handler = next((h for h in state["handlers"] if h["handle"] == wait["handle"]), {})
-    if template["audience"] == "main":
-        target = "main"
-    else:
-        target = handler.get("thread_id") or wait["handle"]
-    guards = rule.get("guards") or {}
-    escalate_after = guards.get("escalate_after")
-    if escalate_after is not None and prior + 1 >= escalate_after:
-        target = "main"
-    send_id = _new_send_id(state)
-    send = {
-        "id": send_id,
-        "at": now,
-        "rule_id": rule["id"],
-        "wait_id": wait["id"],
-        "handle": wait["handle"],
-        "target": target,
-        "template": template["kind"],
-        "version": template["version"],
-        "attempt": prior + 1,
-        "presence": mode,
-        "text": _stamp_text(
-            dom.render_template(template, slots), rule["id"], wait["id"], send_id
-        ),
-        "fact_hash": wait.get("fact_hash"),
-        "mode": "shadow" if shadow else "active",
-        "outcome": "shadow" if shadow else "recorded",
-        "dispatch": {
-            "consumer": None,
-            "claimed_at": None,
-            "claim_expires_at": None,
-            "delivered_at": None,
-            "delivery_ref": None,
-            "attempts": 0,
-        },
-    }
-    state["sends"].append(settle_retired(send, now))
-    return send
-
-
-def record_send(
-    state,
-    template_kind: str,
-    handle: str,
-    slots: dict,
-    now: datetime,
-    rule_id: str,
-    wait_id: str | None = None,
-    target: str | None = None,
-):
-    """Write one send to the ledger before any dispatch
-    (§1.13: owner verbs send through the same ledger).
-    Returns the send, or None for an unregistered kind."""
-    template = _template_for(state, template_kind)
-    if template is None:
-        return None
-    handler = next((h for h in state["handlers"] if h["handle"] == handle), {})
-    if target is None:
-        target = (
-            "main"
-            if template["audience"] == "main"
-            else handler.get("thread_id") or handle
-        )
-    send_id = _new_send_id(state)
-    send = {
-        "id": send_id,
-        "at": now,
-        "rule_id": rule_id,
-        "wait_id": wait_id,
-        "handle": handle,
-        "target": target,
-        "template": template["kind"],
-        "version": template["version"],
-        "attempt": 1,
-        "presence": state["presence"]["mode"],
-        "text": _stamp_text(
-            dom.render_template(template, slots), rule_id, wait_id, send_id
-        ),
-        "fact_hash": None,
-        "mode": "active",
-        "outcome": "recorded",
-        "dispatch": {
-            "consumer": None,
-            "claimed_at": None,
-            "claim_expires_at": None,
-            "delivered_at": None,
-            "delivery_ref": None,
-            "attempts": 0,
-        },
-    }
-    state["sends"].append(settle_retired(send, now))
-    return send
+        return dom.post_blocked(rule, wait, state["sends"], now, kind)
+    return None
 
 
 def evaluate_waits(state: dict, settings: Settings, now: datetime) -> list:
     """Decide every pending wait and fire due posts; returns
-    the events (decisions and sends) this pass produced."""
+    the events (the decided waits) this pass produced."""
     mode = state["presence"]["mode"]
     ctx = {"presence_entered": state.get("presence_seen") != mode}
     events = []
@@ -293,17 +129,15 @@ def evaluate_waits(state: dict, settings: Settings, now: datetime) -> list:
                 continue
             shadow = rule.get("mode") == "shadow"
             if verdict in ("post", "post_and_apply"):
-                result = _record_post(state, rule, wait, values, now, shadow)
-                if isinstance(result, str):
+                if _post_blocked_reason(state, rule, wait, now, shadow):
                     continue  # guard-blocked: a later rule may still decide
-                events.append(result)
                 _log(state, wait, verdict, rule["id"], mode, now, shadow)
                 wait["last_fact_hash"] = wait.get("fact_hash")
+                events.append(wait)
                 if verdict == "post_and_apply" and not shadow:
                     _apply_decision(
                         state, wait, "auto_applied", rule["id"], mode, now, log=False
                     )
-                    events.append(wait)
                 break
             if verdict == "pending":
                 break  # held by scope or a hold rule: silent, still pending
@@ -589,8 +423,10 @@ def preview_rule(
     state: dict, candidate: dict, settings: Settings, now: datetime
 ) -> list:
     """Dry-run one candidate rule against current state on a
-    scratch copy: what would fire, with rendered posts — no
-    side effects on the real state, ever.
+    scratch copy: the decisions the candidate would produce
+    — no side effects on the real state, ever. A post
+    verdict changes no decision, so it reports no entry
+    (delivery is retired; there is no rendered post).
 
     A malformed candidate is a validation failure (422),
     never a 500: the structural minimum the evaluation
@@ -624,19 +460,8 @@ def preview_rule(
     cand["mode"] = "active"
     scratch["rules"] = [cand] + [r for r in scratch["rules"] if r["id"] != cand["id"]]
     pending_before = {w["id"] for w in scratch["waits"] if w["decision"] == "pending"}
-    sends_before = len(scratch["sends"])
     evaluate_waits(scratch, settings, now)
     out = []
-    for send in scratch["sends"][sends_before:]:
-        out.append(
-            {
-                "wait_id": send["wait_id"],
-                "action": "post",
-                "template": send["template"],
-                "target": send["target"],
-                "text": send["text"],
-            }
-        )
     for wait in scratch["waits"]:
         if wait["id"] in pending_before and wait["decision"] != "pending":
             out.append(

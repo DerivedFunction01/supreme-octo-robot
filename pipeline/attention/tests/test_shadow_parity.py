@@ -344,18 +344,33 @@ def packet_unlanded(slug):
     return contract
 
 
-def sweep_sends(state):
-    return [
-        s for s in state.get("sends") or []
-        if s.get("rule_id") == continuation.SWEEP_RULE_ID
-    ]
+def sweep_steers(state):
+    """The sweep ledger's entries, in insertion order:
+    one entry per standing row, its `text` the latest
+    steer's summary + detail (attention fold A2: a
+    steer is a ledger entry, not a send)."""
+    steers = []
+    for entry in (state.get(continuation.SWEEP_LEDGER) or {}).values():
+        entry = dict(entry)
+        entry["text"] = "%s %s" % (
+            entry.get("summary") or "", entry.get("detail") or "")
+        steers.append(entry)
+    return steers
 
 
-def staffing_sends(state):
-    return [
-        s for s in state.get("sends") or []
-        if s.get("rule_id") == continuation.STAFFING_RULE_ID
-    ]
+def staffing_steers(state):
+    """The staffing ledger's entries, in insertion order:
+    one entry per standing row, its `text` the latest
+    steer's summary + detail (attention fold A2: a
+    steer is a ledger entry, not a send)."""
+    steers = []
+    for entry in (state.get(continuation.STAFFING_LEDGER) or {}).values():
+        entry = dict(entry)
+        entry["text"] = "%s %s" % (
+            entry.get("summary") or "", entry.get("detail") or "")
+        steers.append(entry)
+    return steers
+
 
 class CronFamilyDerivation(unittest.TestCase):
     def test_family_strip_agrees_with_step2_pins(self):
@@ -564,16 +579,16 @@ class SweepActuationParity(unittest.TestCase):
         self.assertTrue(
             continuation.run_sweep_pass(
                 state, settings(), at19(17, 15)))
-        sends = sweep_sends(state)
-        self.assertEqual(len(sends), 1)
-        send = sends[0]
-        self.assertEqual(send["handle"], "@specimen-field")
-        self.assertIn("venue-staffing-measure", send["text"])
-        self.assertIn("checkpoint", send["text"])
+        steers = sweep_steers(state)
+        self.assertEqual(len(steers), 1)
+        steer = steers[0]
+        self.assertEqual(steer["handle"], "@specimen-field")
+        self.assertIn("venue-staffing-measure", steer["text"])
+        self.assertIn("checkpoint", steer["text"])
         self.assertFalse(
             continuation.run_sweep_pass(
                 state, settings(), at19(17, 15)))
-        self.assertEqual(len(sweep_sends(state)), 1)
+        self.assertEqual(len(sweep_steers(state)), 1)
 
     def test_staffing_rows_never_double_actuate(self):
         # The serial defect at 14:00Z actuates through
@@ -583,7 +598,7 @@ class SweepActuationParity(unittest.TestCase):
         self.assertFalse(
             continuation.run_sweep_pass(
                 state, settings(), at19(14)))
-        self.assertEqual(sweep_sends(state), [])
+        self.assertEqual(sweep_steers(state), [])
 
     def test_staffing_pass_actuates_serial_rows(self):
         # The staffing reminder's enforcement, homed
@@ -594,11 +609,11 @@ class SweepActuationParity(unittest.TestCase):
         self.assertTrue(
             continuation.run_staffing_pass(
                 state, settings(), at19(14)))
-        sends = staffing_sends(state)
-        self.assertEqual(len(sends), 1)
-        self.assertEqual(sends[0]["handle"], "@specimen-field")
-        self.assertIn("cobalt", sends[0]["text"])
-        self.assertIn(SCARLET, sends[0]["text"])
+        steers = staffing_steers(state)
+        self.assertEqual(len(steers), 1)
+        self.assertEqual(steers[0]["handle"], "@specimen-field")
+        self.assertIn("cobalt", steers[0]["text"])
+        self.assertIn(SCARLET, steers[0]["text"])
 
 
 class DrainParity(unittest.TestCase):

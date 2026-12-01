@@ -20,7 +20,6 @@ from datetime import datetime, timedelta
 from attention.domain import attention as dom  # noqa: F401
 from attention.infra import wb_client  # noqa: F401
 from attention.services import programmes  # noqa: F401
-from attention.services.dispatch import dispatch
 from attention.services.measure import registry, staffing, stamps  # noqa: F401
 from attention.services.waits import engine, fulfillment  # noqa: F401
 from attention.services.writes import ingest  # noqa: F401
@@ -69,8 +68,10 @@ from .continuation_triggers import (  # noqa: F401
 
 def run_pass(state: dict, settings, now: datetime) -> bool:
     """One continuation pass: a trigger with no ping inside
-    its cadence window writes a continuation send; a trigger
-    the measure no longer raises leaves the ledger."""
+    its cadence window stamps its continuation ledger entry
+    (the ping's delivery is retired, attention fold A2 —
+    the cadence stamp is the record); a trigger the measure
+    no longer raises leaves the ledger."""
     view = staffing.build_staffing(state, settings, now)
     triggers, watch_changed = _triggers(state, settings, now, view)
     ledger = state.setdefault("continuation", {})
@@ -85,7 +86,7 @@ def run_pass(state: dict, settings, now: datetime) -> bool:
         if key not in triggers:
             del ledger[key]
             changed = True
-    for key, (handle, summary, detail, cadence) in triggers.items():
+    for key, (handle, _summary, _detail, cadence) in triggers.items():
         entry = ledger.get(key)
         if entry and now - entry["last_ping_at"] < timedelta(minutes=cadence):
             continue
@@ -95,30 +96,9 @@ def run_pass(state: dict, settings, now: datetime) -> bool:
         )
         if handler is not None and handler.get("retired"):
             continue
-        if entry and entry.get("send_id"):
-            prior = next(
-                (x for x in state.get("sends", []) if x["id"] == entry["send_id"]),
-                None,
-            )
-            if prior is not None and dispatch.state_of(prior, now) in (
-                "undispatched",
-                "claimed",
-            ):
-                # The last ping still stands undelivered in
-                # the queue; a twin mint helps no one.
-                continue
-        send = engine.record_send(
-            state,
-            "continuation",
-            handle,
-            {"summary": summary, "detail": detail},
-            now,
-            rule_id="attention:continuation",
-        )
         ledger[key] = {
             "last_ping_at": now,
             "pings": (entry or {}).get("pings", 0) + 1,
-            "send_id": send["id"],
         }
         changed = True
     return changed

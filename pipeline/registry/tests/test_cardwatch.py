@@ -273,8 +273,10 @@ class ResolutionSurfacingTests(SurfacingCase):
         today = served_today(state)
         self.assertEqual(today["decision_count"], 0)
         self.assertEqual(today["open"], [])
-        # A denial mints nothing: no send, no continuation.
-        self.assertEqual(state["sends"], [])
+        # A denial stamps no redrive and mints nothing
+        # (attention fold A2: no send exists to mint).
+        self.assertEqual(state.get("sends") or [], [])
+        self.assertEqual(entry["redrive_attempts"], 0)
         # The closure is a stored fact: it survives the
         # store round-trip unchanged.
         reloaded = self.store.load_state()
@@ -474,7 +476,7 @@ class SpineReconcileTests(SpineCase):
 
 
 class SpineResolutionTests(SpineCase):
-    def test_denial_closes_with_no_continuation_minted(self):
+    def test_denial_closes_with_no_redrive_stamped(self):
         self.watch("2026-11-14T15:00:00Z",
                    pending=[fakes.RAW_CARD_CRON],
                    history={"appr-fixture-002":
@@ -486,7 +488,10 @@ class SpineResolutionTests(SpineCase):
         self.assertEqual(entry["close_kind"], "denied")
         self.assertEqual(entry["outcome"], "denied")
         self.assertEqual(wait["card"]["outcome"], "denied")
-        self.assertEqual(self.state()["sends"], [])
+        # No sends row exists in the folded store (A2),
+        # and a denial stamps no redrive.
+        self.assertNotIn("sends", self.state())
+        self.assertEqual(entry["redrive_attempts"], 0)
         # An orphan's outcome has no known lane to notify.
         self.assertFalse(entry["notify_due"])
 
@@ -604,53 +609,40 @@ class SpineVerificationTests(SpineCase):
         self.watch("2026-11-14T15:20:00Z", pending=[])
         self.assertEqual(self.entry()["state"], "verifying")
 
-    def test_no_movement_mints_one_redrive_and_no_twin(self):
+    def test_no_movement_stamps_one_redrive_and_no_twin(self):
         self.approve_chat()
         self.watch("2026-11-14T15:33:00Z", pending=[])
-        sends = self.state()["sends"]
-        self.assertEqual(len(sends), 1)
-        send = sends[0]
-        self.assertEqual(send["producer"], "continuation")
-        self.assertEqual(send["template"], "continuation")
-        self.assertEqual(send["handle"], HANDLER_HANDLE)
-        self.assertEqual(send["wait_id"], self.waits()[0]["id"])
-        self.assertEqual(self.entry()["redrive_send_id"], send["id"])
-        # The send stands undelivered: no twin at the
-        # next pass inside the bound.
+        entry = self.entry()
+        self.assertEqual(entry["redrive_attempts"], 1)
+        self.assertEqual(entry["redrive_minted_at"],
+                         _at("2026-11-14T15:33:00Z"))
+        # Inside the repeat bound the stamp stands: no
+        # twin redrive at the next pass.
         self.watch("2026-11-14T15:40:00Z", pending=[])
-        self.assertEqual(len(self.state()["sends"]), 1)
-        self.assertEqual(self.entry()["state"], "verifying")
+        entry = self.entry()
+        self.assertEqual(entry["redrive_attempts"], 1)
+        self.assertEqual(entry["redrive_minted_at"],
+                         _at("2026-11-14T15:33:00Z"))
+        self.assertEqual(entry["state"], "verifying")
 
-    def test_delivered_unanswered_neither_closes_nor_twins_early(self):
+    def test_unanswered_repeats_on_the_bound_and_escalates(self):
         self.approve_chat()
         self.watch("2026-11-14T15:33:00Z", pending=[])
-        state = self.state()
-        send = state["sends"][0]
-        # Delivered, unanswered — evidenced the post-fold
-        # way. The claim+ack lifecycle this pin once drove
-        # is retired: the fold's load backfill settles
-        # every standing undelivered send retired, so a
-        # claim on the minted send is refused by design.
-        # Delivery stands as a stamp on the record — the
-        # history the backfill leaves untouched (its leg
-        # skips delivered sends) and the state the
-        # watcher's delivered branch reads, through
-        # state_of, on the next pass.
-        dispatch = send.setdefault("dispatch", {})
-        dispatch["delivered_at"] = _at("2026-11-14T15:35:00Z")
-        dispatch["delivery_ref"] = "submission-1"
-        self.store.save_state(state)
+        self.assertEqual(self.entry()["redrive_attempts"], 1)
+        # Unanswered, inside the repeat bound from the
+        # last stamp: neither closes nor repeats early.
         self.watch("2026-11-14T15:45:00Z", pending=[])
         self.assertEqual(self.entry()["state"], "verifying")
-        self.assertEqual(len(self.state()["sends"]), 1)
+        self.assertEqual(self.entry()["redrive_attempts"], 1)
         # Past the repeat bound and the one-hour bound: a
-        # second attempt mints, and the row has escalated.
+        # second redrive stamps, and the row has escalated.
         self.watch("2026-11-14T16:04:00Z", pending=[])
-        sends = self.state()["sends"]
-        self.assertEqual(len(sends), 2)
-        self.assertEqual(sends[1]["attempt"], 2)
-        self.assertIsNotNone(self.entry()["escalated_at"])
-        self.assertEqual(self.entry()["state"], "verifying")
+        entry = self.entry()
+        self.assertEqual(entry["redrive_attempts"], 2)
+        self.assertEqual(entry["redrive_minted_at"],
+                         _at("2026-11-14T16:04:00Z"))
+        self.assertIsNotNone(entry["escalated_at"])
+        self.assertEqual(entry["state"], "verifying")
 
     def test_orphan_approval_escalates_verification_unavailable(self):
         self.watch("2026-11-14T15:05:00Z",
@@ -664,7 +656,9 @@ class SpineVerificationTests(SpineCase):
                          "verification_unavailable")
         self.assertIsNotNone(entry["escalated_at"])
         self.assertEqual(entry["state"], "verifying")
-        self.assertEqual(self.state()["sends"], [])
+        # An orphan has no lane to redrive: no stamp.
+        self.assertEqual(entry["redrive_attempts"], 0)
+        self.assertIsNone(entry["redrive_minted_at"])
         self.assertEqual(self.waits()[0]["decision"], "pending")
 
 

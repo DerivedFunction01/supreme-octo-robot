@@ -121,30 +121,6 @@ def resolve_item(item_id: str, payload: dict) -> dict:
     return request("POST", f"/api/v1/agent/items/{item_id}/resolve", payload)
 
 
-def get_undispatched() -> dict:
-    return request("GET", "/api/v1/sends/undispatched")
-
-
-def claim_send(send_id: str, consumer: str) -> dict:
-    return request("POST", f"/api/v1/sends/{send_id}/claim", {"consumer": consumer})
-
-
-def ack_send(send_id: str, consumer: str, delivery_ref: str) -> dict:
-    return request(
-        "POST",
-        f"/api/v1/sends/{send_id}/ack",
-        {"consumer": consumer, "delivery_ref": delivery_ref},
-    )
-
-
-def suppress_send(send_id: str, reason: str) -> dict:
-    return request(
-        "POST",
-        f"/api/v1/sends/{send_id}/suppress",
-        {"reason": reason},
-    )
-
-
 def report_dispatch_failure(send_id: str, consumer: str, reason: str) -> dict:
     return request(
         "POST",

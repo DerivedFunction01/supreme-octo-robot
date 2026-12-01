@@ -7,16 +7,6 @@
    "class": "document"
   },
   {
-   "id": "bridge-drain",
-   "file": "bridge-drain.yaml",
-   "class": "agent"
-  },
-  {
-   "id": "bridge-wake",
-   "file": "bridge-wake.yaml",
-   "class": "scripted"
-  },
-  {
    "id": "card-watch",
    "file": "card-watch.yaml",
    "class": "scripted"
