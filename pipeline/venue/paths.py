@@ -62,5 +62,7 @@ LEASE_FOUNDATION = REPO_RESOLVED / "sync" / "lease" / "core" / "foundation.py"
 # own root — a patchable seam — and is composed from that
 # root at the consumer.)
 PIPELINE_ROOT = REPO_RESOLVED.parent
+REGISTRY_STORE = PIPELINE_ROOT / "registry" / "var" / "registry.json"
+REGISTRY_BINDINGS = PIPELINE_ROOT / "registry" / "bindings.py"
 PLATFORM_WRITER = PIPELINE_ROOT / "platform" / "writer.py"
 PLATFORM_OPS_CLIENT = PIPELINE_ROOT / "platform" / "ops_client.py"

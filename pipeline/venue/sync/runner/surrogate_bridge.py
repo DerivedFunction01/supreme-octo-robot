@@ -88,17 +88,24 @@ REGISTRATION_NAME = "surrogate-registration.json"
 # -- broker profile resolution (contract 01) ------------------------
 # The bridge's endpoint facts live in the pipeline
 # registry's brokers section, in the untracked live store
-# beside this package (pipeline/registry/var/registry.json,
-# derived from this module's own location: runner -> sync
-# -> venue -> pipeline). The bindings module is loaded by
-# path — the venue's standing load form — and the store is
-# read with the registry's own fail-closed discipline: a
-# missing or malformed store, or an unregistered id,
-# resolves to no profile, and the bridge refuses.
+# beside this package (pipeline/registry/var/registry.json).
+# The store and bindings paths are the venue paths spine's
+# (paths.py at the package root — the ONE path home, loaded
+# by path here in the venue's standing load form, as
+# foundation.py loads it); this module derives no root of
+# its own. The bindings module is loaded by path — the
+# venue's standing load form — and the store is read with
+# the registry's own fail-closed discipline: a missing or
+# malformed store, or an unregistered id, resolves to no
+# profile, and the bridge refuses.
 
-_PIPELINE_ROOT = Path(__file__).resolve().parents[3]
-_REGISTRY_STORE = _PIPELINE_ROOT / "registry" / "var" / "registry.json"
-_BINDINGS_PATH = _PIPELINE_ROOT / "registry" / "bindings.py"
+_paths_spec = importlib.util.spec_from_file_location(
+    "venue_paths", Path(__file__).parent.parent.parent / "paths.py")
+_paths = importlib.util.module_from_spec(_paths_spec)
+_paths_spec.loader.exec_module(_paths)
+
+_REGISTRY_STORE = _paths.REGISTRY_STORE
+_BINDINGS_PATH = _paths.REGISTRY_BINDINGS
 
 
 def _load_bindings():
