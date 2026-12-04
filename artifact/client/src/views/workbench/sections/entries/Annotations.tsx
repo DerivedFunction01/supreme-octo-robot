@@ -86,8 +86,16 @@ export function useAnnotationThreads(slug: string, anchorRef: string) {
   return { threads, count: threads.length, messagesPending: query.isPending };
 }
 
+/** Author rendering is role-based, in the registry's
+ * author_identity_for shape ({label, role}): the owner's
+ * authorship is not a registration and carries role
+ * "owner"; every other author string is a registered
+ * harness's author label (role agent | machine) and
+ * renders as-is — no platform name is hardcoded here, so
+ * any registered agentic platform or dumb machine
+ * renders cleanly. */
 export function authorLabelOf(author: string): string {
-  return author === "owner" ? "Owner" : author === "Muse" ? "Muse" : author;
+  return author === "owner" ? "Owner" : author;
 }
 
 /** The mono anchor label for a thread root: `text ·
@@ -402,7 +410,7 @@ function AuthorAvatar({ author, small }: { author: string; small?: boolean }) {
     fontWeight: 600,
     flexShrink: 0,
   };
-  return author === "Muse" ? (
+  return author !== "owner" ? (
     <span
       aria-hidden="true"
       style={{ ...base, border: "1.5px solid var(--ui-accent)", color: "var(--ui-accent)" }}

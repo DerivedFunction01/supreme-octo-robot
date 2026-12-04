@@ -259,7 +259,7 @@ export async function taskManager(): Promise<TaskManagerResult> {
         {
           pid: 67, ppid: 0, cpu_pct: 19.9, mem_pct: 9.6,
           elapsed_s: 5820,
-          argv: ["hatch", "daemon"],
+          argv: ["workhorse", "daemon"],
           cwd: "workspace", repo: null, thread: null,
         },
       ],
