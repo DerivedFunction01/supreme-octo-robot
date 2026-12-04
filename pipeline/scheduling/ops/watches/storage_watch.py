@@ -355,6 +355,65 @@ def trash_purge(trash_dir: str, now: datetime) -> tuple[int, int]:
     return (purged, reclaimed)
 
 
+def _load_bindings(pipeline_root: str):
+    """The registry bindings module, loaded by path — the
+    standing by-path load form: bindings.py is import-free
+    by design, so no package import (and no sys.path
+    insertion) is needed to read it."""
+    spec = _importlib_util.spec_from_file_location(
+        "pipeline_registry_bindings",
+        os.path.join(pipeline_root, "registry", "bindings.py"))
+    module = _importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _WatchTargetView:
+    """The one registry surface watch_target_for reads:
+    the watch_targets rows of the live store, or none
+    when the store does not stand or does not parse."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def watch_targets(self):
+        return self._rows
+
+
+def _registered_watch_target(target_id: str, repo_root: str):
+    """The watch-target row an id names in the pipeline
+    registry's live store, read directly under the
+    registry's fail-closed discipline: the store path is
+    the PIPELINE_REGISTRY_STORE override when set (a
+    relative value anchors at the registry package),
+    else <pipeline_root>/registry/var/registry.json,
+    the pipeline root derived from repo_root. A missing
+    or malformed store, a watch_targets section of the
+    wrong type (store._clean treats it as empty), or an
+    unregistered id resolves to None."""
+    try:
+        pipeline_root = os.path.dirname(repo_root)
+        store_path = os.environ.get("PIPELINE_REGISTRY_STORE")
+        if store_path:
+            if not os.path.isabs(store_path):
+                store_path = os.path.join(
+                    pipeline_root, "registry", store_path)
+        else:
+            store_path = os.path.join(
+                pipeline_root, "registry", "var", "registry.json")
+        with open(store_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        rows = data.get("watch_targets") \
+            if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return None
+        bindings = _load_bindings(pipeline_root)
+        return bindings.watch_target_for(
+            _WatchTargetView(rows), target_id)
+    except Exception:  # noqa: BLE001 - any load failure skips
+        return None
+
+
 def _registered_trash_dir(repo_root: str) -> str | None:
     """The trash root from the pipeline registry's
     watch_targets section (contract 01): the watch target
@@ -366,16 +425,7 @@ def _registered_trash_dir(repo_root: str) -> str | None:
     target_id = os.environ.get("WATCH_TARGET_ID") or ""
     if not target_id:
         return None
-    try:
-        pipeline_root = os.path.dirname(repo_root)
-        if pipeline_root not in sys.path:
-            sys.path.insert(0, pipeline_root)
-        from registry import bindings, config, store
-        values, _sources = config.resolve_config()
-        registry = store.Registry.load(values["store_path"])
-        row = bindings.watch_target_for(registry, target_id)
-    except Exception:  # noqa: BLE001 - any load failure skips
-        return None
+    row = _registered_watch_target(target_id, repo_root)
     if row is None:
         return None
     subdir = row.get("trash_subdir") or None
