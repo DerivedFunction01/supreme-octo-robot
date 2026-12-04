@@ -38,13 +38,18 @@ as this one file:
                  relay deletes the request file once served;
                  the client deletes the response once read.
                  Same contract, second adapter.
-  HARNESS_CREDENTIAL_ENV  the name of the environment variable
-                 that holds the runtime daemon's credential for
-                 the bridge-send gate. The credential's own env
-                 name is provisioned fabric-side with the
-                 credential itself, so it is configuration, never
-                 a literal here; unset, the gate looks for a
-                 generic DAEMON_CREDENTIAL and stops when absent.
+  HARNESS_ID     the id of this consumer's harness
+                 registration in the pipeline registry
+                 (pipeline/registry, contract 01). bridge-send
+                 resolves its send transport and the
+                 transport's credential_env from that
+                 registration: mode cli (the registered argv,
+                 with channel and text appended), webhook
+                 (the registered URL), or stdout (the delivery
+                 record printed for a dumb-machine consumer).
+                 An unregistered harness has no transport —
+                 bridge-send verifies and stops at the send
+                 gate, fulfilling nothing.
 
 Exit codes mirror the request: 0 ok, 3 still queued after the
 wait, 4 unreachable, otherwise the server's refusal/error.
@@ -187,6 +192,44 @@ def request(method, path, payload=None):
     except (urllib.error.URLError, OSError) as exc:
         sys.stderr.write(f"harness: cannot reach {URL}: {exc}\n")
         raise SystemExit(4)
+
+
+def _registered_transport():
+    """The send transport of the harness registered under
+    HARNESS_ID, resolved from the pipeline registry
+    (contract 01) by the tree's standing cross-package seam:
+    the registry package loaded by path, the store path from
+    its own config resolution, the lookup through its
+    bindings module. Fail-closed: an unset HARNESS_ID, an
+    absent registry, or an unregistered harness resolves to
+    None and the send gate refuses — tracked code carries
+    no default transport, command, or endpoint."""
+    harness_id = os.environ.get("HARNESS_ID") or ""
+    if not harness_id:
+        return None
+    try:
+        pkg_dir = os.path.normpath(os.path.join(
+            os.path.dirname(os.path.realpath(__file__)),
+            "..", "..", "registry"))
+        name = "pipeline_registry"
+        pkg = sys.modules.get(name)
+        if pkg is None:
+            spec = importlib.util.spec_from_file_location(
+                name, os.path.join(pkg_dir, "__init__.py"),
+                submodule_search_locations=[pkg_dir])
+            if spec is None:
+                return None
+            pkg = importlib.util.module_from_spec(spec)
+            sys.modules[name] = pkg
+            spec.loader.exec_module(pkg)
+        config = importlib.import_module(f"{name}.config")
+        store = importlib.import_module(f"{name}.store")
+        bindings = importlib.import_module(f"{name}.bindings")
+        values, _sources = config.resolve_config()
+        registry = store.Registry.load(values["store_path"])
+        return bindings.send_transport_for(registry, harness_id)
+    except Exception:  # noqa: BLE001 - any load failure is a refusal
+        return None
 
 
 def call(tool, args, wait=150):
@@ -332,18 +375,17 @@ def main(argv):
         # poll view and cross-checks them — status, tool,
         # caller, envelope, target, and the payload's SHA-256
         # across both sources; a mismatch sends nothing. The
-        # send itself rides the runtime daemon's own client
-        # (hatch-ws-client), so no agent reads the payload
-        # into context at any step, and the client's output
-        # (the recipient's reply) is consumed here and never
-        # printed — only the receipt is reported. The send
-        # half needs the runtime daemon's credential in
-        # this process's environment, under the env name
-        # the fabric-side provisioning gives it (that name
-        # reaches this client as configuration — see
-        # HARNESS_CREDENTIAL_ENV in the header); without it
-        # the command verifies and stops at the send gate,
-        # fulfilling nothing (exit 6). A digest or identity
+        # send itself rides the send transport registered for
+        # this harness in the pipeline registry (see
+        # HARNESS_ID in the header), so no agent reads the
+        # payload into context at any step, and a cli
+        # transport's output (the recipient's reply) is
+        # consumed here and never printed — only the receipt
+        # is reported. An unregistered harness, or a
+        # transport whose declared credential_env names a
+        # variable absent from this process's environment,
+        # stops the command at the send gate, fulfilling
+        # nothing (exit 6). A digest or identity
         # mismatch exits 5.
         import hashlib
         import subprocess
@@ -403,42 +445,103 @@ def main(argv):
             f"{record.get('envelope_id')} | target={target} | "
             f"text={len(text)} chars "
             f"sha256:{shape(record)[5][:12]}\n")
-        credential_env = (
-            os.environ.get("HARNESS_CREDENTIAL_ENV") or "DAEMON_CREDENTIAL"
-        )
-        if not (os.environ.get(credential_env) or ""):
+        transport = _registered_transport()
+        if transport is None:
             sys.stdout.write(
-                f"send gate: the daemon credential "
+                "send gate: no send transport is registered "
+                "for this harness (HARNESS_ID names no "
+                "registered harness in the pipeline "
+                "registry); the record is verified and NOT "
+                "sent, nothing fulfilled\n")
+            return 6
+        credential_env = transport.get("credential_env")
+        if credential_env and not (os.environ.get(credential_env)
+                                   or ""):
+            sys.stdout.write(
+                f"send gate: the transport credential "
                 f"({credential_env}) is not present "
                 "in this process's environment; the record "
                 "is verified and NOT sent, nothing "
                 "fulfilled\n")
             return 6
-        try:
-            proc = subprocess.run(
-                ["hatch-ws-client", "chat-send", "--channel",
-                 target, text],
-                capture_output=True, text=True, timeout=1200)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            sys.stderr.write(
-                f"bridge-send: daemon client failed to run "
-                f"for {request_id}: {exc}; nothing "
-                f"fulfilled\n")
-            return 4
-        if proc.returncode != 0:
-            tail = (proc.stderr or "").strip().splitlines()
-            sys.stderr.write(
-                f"bridge-send: daemon client refused the "
-                f"send for {request_id} (exit "
-                f"{proc.returncode})"
-                f"{': ' + tail[-1] if tail else ''}; "
-                f"nothing fulfilled\n")
-            return 4
         import re
-        found = re.search(
-            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
-            r"[0-9a-f]{4}-[0-9a-f]{12}", proc.stdout or "")
-        receipt = found.group(0) if found else "accepted"
+
+        def receipt_in(body):
+            found = re.search(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+                r"[0-9a-f]{4}-[0-9a-f]{12}", body or "")
+            return found.group(0) if found else "accepted"
+
+        mode = transport.get("mode")
+        if mode == "cli":
+            argv = transport.get("argv") or []
+            if not argv:
+                sys.stdout.write(
+                    "send gate: the registered cli transport "
+                    "carries no argv; the record is verified "
+                    "and NOT sent, nothing fulfilled\n")
+                return 6
+            try:
+                proc = subprocess.run(
+                    [str(a) for a in argv] + ["--channel",
+                                              target, text],
+                    capture_output=True, text=True, timeout=1200)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                sys.stderr.write(
+                    f"bridge-send: registered cli transport "
+                    f"failed to run for {request_id}: {exc}; "
+                    f"nothing fulfilled\n")
+                return 4
+            if proc.returncode != 0:
+                tail = (proc.stderr or "").strip().splitlines()
+                sys.stderr.write(
+                    f"bridge-send: registered cli transport "
+                    f"refused the send for {request_id} (exit "
+                    f"{proc.returncode})"
+                    f"{': ' + tail[-1] if tail else ''}; "
+                    f"nothing fulfilled\n")
+                return 4
+            receipt = receipt_in(proc.stdout)
+        elif mode == "webhook":
+            url = transport.get("url") or ""
+            if not url:
+                sys.stdout.write(
+                    "send gate: the registered webhook "
+                    "transport carries no url; the record is "
+                    "verified and NOT sent, nothing "
+                    "fulfilled\n")
+                return 6
+            raw = json.dumps({"channel": target,
+                              "text": text}).encode("utf-8")
+            req = urllib.request.Request(
+                url, data=raw, method="POST")
+            req.add_header("Content-Type", "application/json")
+            if credential_env:
+                req.add_header(
+                    "Authorization",
+                    f"Bearer {os.environ[credential_env]}")
+            try:
+                with urllib.request.urlopen(
+                        req, timeout=120) as resp:
+                    body = resp.read().decode("utf-8", "replace")
+            except (urllib.error.URLError, OSError) as exc:
+                sys.stderr.write(
+                    f"bridge-send: registered webhook "
+                    f"transport failed for {request_id}: "
+                    f"{exc}; nothing fulfilled\n")
+                return 4
+            receipt = receipt_in(body)
+        elif mode == "stdout":
+            sys.stdout.write(json.dumps(
+                {"channel": target, "text": text}) + "\n")
+            receipt = "stdout"
+        else:
+            sys.stdout.write(
+                f"send gate: the registered transport mode "
+                f"({mode}) is not a send mode this client "
+                f"carries; the record is verified and NOT "
+                f"sent, nothing fulfilled\n")
+            return 6
         ok, payload = call(
             "bridge_fulfill",
             {"request_id": request_id, "ok": True,

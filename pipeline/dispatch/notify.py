@@ -5,9 +5,9 @@ The outbox table is the interface; notify targets are an
 OPTIONAL convenience the server's maintenance loop fires
 for new outbox rows: a webhook URL (POST the event JSON)
 and/or a local command (the event JSON on its stdin).
-Nothing here knows what consumes the events — Muse is
-one consumer among any (§15.2); this module is the
-system-agnostic half.
+Nothing here knows what consumes the events — an
+external harness is one consumer among any (§15.2);
+this module is the system-agnostic half.
 
 Firing is best-effort and per-target: a dead webhook never
 blocks the command target, and a failure is reported in

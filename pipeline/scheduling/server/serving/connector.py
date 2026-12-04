@@ -25,7 +25,7 @@ Design points, all load-bearing:
 - Direct tools execute in the server process by wrapping the
   in-tree cores (outbox ack, the workbench's served API).
   Chat and pending-permission
-  access are Muse runtime agent tools with no process-level
+  access are external-harness runtime agent tools with no process-level
   form, so those tools are BRIDGED: the call records a request
   in the bridge queue (the pipeline dispatch substrate,
   `dispatch.bridge` — contract 05), a home-side agent holding

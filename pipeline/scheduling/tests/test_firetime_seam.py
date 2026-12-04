@@ -19,8 +19,10 @@ Covered by layer:
   they are absent: the watch's verdict flips at the saved
   threshold, not the compiled one.
 """
+import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -113,7 +115,7 @@ class DeclarationTests(unittest.TestCase):
         # The tracked fleet loads with no refusal: the
         # agent-admission census's one finding
         # (declaration-reconcile, no designated executor)
-        # is resolved by retiring that entry to its Muse
+        # is resolved by retiring that entry to its external
         # cron twin. Every tracked entry loads, and the
         # knob-bearing specimens (the tracked storage
         # watch and the seeded specimen entry) load with
@@ -430,6 +432,87 @@ class MemoryWatchdogDeliveryTests(unittest.TestCase):
         engine.tick()
         with open(marker, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "40960 12800")
+
+
+HARNESS_SPEC = importlib.util.spec_from_loader(
+    "harness_client_firetime",
+    importlib.machinery.SourceFileLoader(
+        "harness_client_firetime",
+        os.path.join(PKG_ROOT, "bin", "harness")))
+harness_client = importlib.util.module_from_spec(HARNESS_SPEC)
+HARNESS_SPEC.loader.exec_module(harness_client)
+
+
+class HarnessTransportResolutionTests(unittest.TestCase):
+    """bin/harness resolves its bridge-send transport from
+    the pipeline registry (contract 01): a dumb machine's
+    webhook and stdout transports resolve as registered, a
+    cli transport's argv and credential_env come from its
+    registration, and an unregistered harness resolves to
+    None — the fail-closed send gate."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.store_path = os.path.join(self.tmp, "registry.json")
+        data = {
+            "version": 1,
+            "harnesses": [
+                {"id": "hook-machine", "kind": "dumb-machine",
+                 "author_label": "Cron hook", "role": "machine",
+                 "send_transport": {
+                     "mode": "webhook",
+                     "url": "https://hooks.example.invalid/deliver",
+                     "credential_env": "HOOK_TOKEN"}},
+                {"id": "pipe-machine", "kind": "dumb-machine",
+                 "author_label": "Pipe", "role": "machine",
+                 "send_transport": {"mode": "stdout"}},
+                {"id": "cli-agent", "kind": "agent-platform",
+                 "author_label": "Agent", "role": "agent",
+                 "send_transport": {
+                     "mode": "cli",
+                     "argv": ["example-client", "chat-send"],
+                     "credential_env": "EXAMPLE_TOKEN"}},
+            ],
+        }
+        with open(self.store_path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _transport(self, harness_id):
+        env = {"PIPELINE_REGISTRY_STORE": self.store_path}
+        if harness_id is not None:
+            env["HARNESS_ID"] = harness_id
+        with mock.patch.dict(os.environ, env, clear=False):
+            if harness_id is None:
+                os.environ.pop("HARNESS_ID", None)
+            return harness_client._registered_transport()
+
+    def test_webhook_dumb_machine_resolves(self):
+        transport = self._transport("hook-machine")
+        self.assertEqual(transport["mode"], "webhook")
+        self.assertEqual(transport["url"],
+                         "https://hooks.example.invalid/deliver")
+        self.assertEqual(transport["credential_env"], "HOOK_TOKEN")
+
+    def test_stdout_dumb_machine_resolves(self):
+        transport = self._transport("pipe-machine")
+        self.assertEqual(transport["mode"], "stdout")
+
+    def test_cli_transport_resolves_argv_and_credential(self):
+        transport = self._transport("cli-agent")
+        self.assertEqual(transport["mode"], "cli")
+        self.assertEqual(transport["argv"],
+                         ["example-client", "chat-send"])
+        self.assertEqual(transport["credential_env"],
+                         "EXAMPLE_TOKEN")
+
+    def test_unregistered_harness_resolves_to_none(self):
+        self.assertIsNone(self._transport("no-such-harness"))
+
+    def test_unset_harness_id_resolves_to_none(self):
+        self.assertIsNone(self._transport(None))
 
 
 if __name__ == "__main__":

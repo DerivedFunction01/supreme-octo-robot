@@ -6,15 +6,17 @@ The flap denies writes by process class: agent-class
 processes (spawned by the agent runtime's tool layer) are
 denied during a wave; long-lived classes (this server) never
 are. Class follows the spawning origin — agent-class
-processes sit in /init.scope/hatch-tool-prepared-* cgroups —
+processes sit in the agent origin's prepared cgroups —
 so this watcher runs the flap canary (ops/flap/flap_canary.py)
 from two origins every cycle:
 
 - control: a plain child of the server tree (expected: never
   denied; if it ever denies, the class model is wrong);
-- cgroup: a child moved, before it execs, into a dedicated
-  /sys/fs/cgroup/init.scope/hatch-tool-prepared-flapwatch
-  cgroup — the mimicked agent origin.
+- cgroup: a child moved, before it execs, into the dedicated
+  cgroup the pipeline registry's watch target names for this
+  host (flap_cgroup_path, contract 01) — the mimicked agent
+  origin. A host with no registered flap target skips the
+  cgroup arm cleanly.
 
 Each arm's verdict is appended to the experiment series
 (state/flap-watch-series.jsonl) and compared with the arm's
@@ -69,9 +71,34 @@ SERIES = os.environ.get("FLAP_WATCH_SERIES",
                         os.path.join(paths.STATE_DIR, "flap-watch-series.jsonl"))
 ARMS_ROOT = os.environ.get("FLAP_WATCH_ARMS",
                            os.path.join(paths.STATE_DIR, "flap-watch-arms"))
-CGROUP = os.environ.get(
-    "FLAP_WATCH_CGROUP",
-    "/sys/fs/cgroup/init.scope/hatch-tool-prepared-flapwatch")
+def _registered_cgroup():
+    """The flap cgroup path from the pipeline registry's
+    watch_targets section (contract 01): the watch target
+    named by WATCH_TARGET_ID, resolved through the registry
+    package under the pipeline root. An unset id, an absent
+    registry, or a target with no flap_cgroup_path resolves
+    to None — the cgroup arm skips cleanly on that host;
+    tracked code carries no default cgroup path."""
+    target_id = os.environ.get("WATCH_TARGET_ID") or ""
+    if not target_id:
+        return None
+    try:
+        pipeline_root = os.path.dirname(REPO)
+        if pipeline_root not in sys.path:
+            sys.path.insert(0, pipeline_root)
+        from registry import bindings, config, store
+        values, _sources = config.resolve_config()
+        registry = store.Registry.load(values["store_path"])
+        row = bindings.watch_target_for(registry, target_id)
+    except Exception:  # noqa: BLE001 - any load failure skips
+        return None
+    if row is None:
+        return None
+    return row.get("flap_cgroup_path") or None
+
+
+CGROUP = os.environ.get("FLAP_WATCH_CGROUP") \
+    or _registered_cgroup()
 CANARY = os.path.join(OPS_DIR, "flap_canary.py")
 
 LAUNCHER = (
@@ -107,6 +134,11 @@ def run_control(scratch):
 
 
 def run_cgroup(scratch):
+    if CGROUP is None:
+        return {"arm": "cgroup", "placement": "unconfigured",
+                "verdict": None,
+                "detail": "no flap cgroup path registered "
+                          "for this host"}
     try:
         os.makedirs(CGROUP, exist_ok=True)
     except OSError as e:

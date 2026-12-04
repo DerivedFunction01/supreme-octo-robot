@@ -21,7 +21,7 @@ def _plant_agent_author(case):
     takes the agent author from the environment, so a
     suite that posts as the agent configures one."""
     old = os.environ.get("DISPATCH_AGENT_AUTHOR")
-    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Agent"
 
     def restore():
         if old is None:
@@ -140,7 +140,7 @@ class TestThreading(StoreCase):
         root = self.make(project_slug="alpha", send=True)
         msg.fetch_unacked(self.db, "alpha")
         reply = msg.create_message(
-            self.db, author="Muse", body="done it",
+            self.db, author="Agent", body="done it",
             project_slug="alpha", parent_id=root["id"],
             send=True)
         self.assertEqual(reply["parent_id"], root["id"])
@@ -151,7 +151,7 @@ class TestThreading(StoreCase):
             msg.get_message(self.db, reply["id"])["state"],
             "archived")
         with self.assertRaises(msg.MessageError):
-            msg.create_message(self.db, author="Muse",
+            msg.create_message(self.db, author="Agent",
                                parent_id=4242)
 
     def test_purge_keeps_events(self):
@@ -207,7 +207,7 @@ class AgentAuthorTests(unittest.TestCase):
 
     def test_unconfigured_agent_author_refuses(self):
         with self.assertRaises(msg.MessageError):
-            msg.create_message(self.db, author="Muse",
+            msg.create_message(self.db, author="Agent",
                                body="x")
         m = msg.create_message(self.db, author="owner",
                                body="x")
@@ -219,7 +219,7 @@ class AgentAuthorTests(unittest.TestCase):
                                body="x")
         self.assertEqual(m["author"], "scribe")
         with self.assertRaises(msg.MessageError):
-            msg.create_message(self.db, author="Muse",
+            msg.create_message(self.db, author="Agent",
                                body="x")
 
 

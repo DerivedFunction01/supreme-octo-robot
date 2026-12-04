@@ -30,7 +30,7 @@ def _plant_agent_author(case):
     takes the agent author from the environment, so a
     suite that posts as the agent configures one."""
     old = os.environ.get("DISPATCH_AGENT_AUTHOR")
-    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Agent"
 
     def restore():
         if old is None:
@@ -68,7 +68,7 @@ class OutboxCase(unittest.TestCase):
         self.assertTrue(row["at"])
 
     def test_draft_writes_nothing_then_send_writes_one(self):
-        m = msg.create_message(self.db, author="Muse",
+        m = msg.create_message(self.db, author="Agent",
                                body="a draft")
         self.assertEqual(msg.list_outbox(self.db), [])
         msg.send_message(self.db, m["id"])
@@ -79,7 +79,7 @@ class OutboxCase(unittest.TestCase):
     def test_sent_reply_writes_outbox_row(self):
         root = self.send_one()
         reply = msg.create_message(
-            self.db, author="Muse", body="done — see the "
+            self.db, author="Agent", body="done — see the "
             "checkpoint", parent_id=root["id"], send=True)
         rows = msg.list_outbox(self.db)
         self.assertEqual([r["message_id"] for r in rows],

@@ -8,14 +8,14 @@ schedules are projections and entries armed by the record.
 **The contract in one line:** a goal is a record plus its
 ping — a work record carrying the goal contract block, and
 a reminder armed as a pipeline scheduling entry — and no
-part of the target structure reads or writes any Muse-side
-goal registry.
+part of the target structure reads or writes any external-
+harness goal registry.
 
 ## The decoupling
 
-Goals are decoupled from the Muse goal system entirely:
-no part of the target structure reads or writes any
-Muse-side goal registry. The contract's two homes are
+Goals are decoupled from any external harness's goal system
+entirely: no part of the target structure reads or writes
+any external-harness goal registry. The contract's two homes are
 pipeline surfaces: the work record and the scheduler job
 definition — nowhere else.
 

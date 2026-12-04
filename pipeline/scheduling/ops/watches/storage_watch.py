@@ -73,7 +73,10 @@ of trash entries older than 7 days (each entry's files/
 subtree; the entry shell and its .trashinfo metadata are
 retained, so the trash stays restorable as a record) and
 reports what it reclaimed. STORAGE_WATCH_TRASH_DIR names the
-trash root; the default is the per-user trash store.
+trash root; absent, the pipeline registry's watch target
+(WATCH_TARGET_ID, contract 01) names the trash_subdir under
+the per-user trash store, and with neither registered the
+leg skips cleanly on that host.
 """
 
 import glob as _glob
@@ -352,6 +355,36 @@ def trash_purge(trash_dir: str, now: datetime) -> tuple[int, int]:
     return (purged, reclaimed)
 
 
+def _registered_trash_dir(repo_root: str) -> str | None:
+    """The trash root from the pipeline registry's
+    watch_targets section (contract 01): the watch target
+    named by WATCH_TARGET_ID carries the deployment's
+    trash_subdir under the per-user trash store. An unset
+    id, an absent registry, or a target with no trash_subdir
+    resolves to None — the trash leg skips cleanly on that
+    host; tracked code carries no default trash subdir."""
+    target_id = os.environ.get("WATCH_TARGET_ID") or ""
+    if not target_id:
+        return None
+    try:
+        pipeline_root = os.path.dirname(repo_root)
+        if pipeline_root not in sys.path:
+            sys.path.insert(0, pipeline_root)
+        from registry import bindings, config, store
+        values, _sources = config.resolve_config()
+        registry = store.Registry.load(values["store_path"])
+        row = bindings.watch_target_for(registry, target_id)
+    except Exception:  # noqa: BLE001 - any load failure skips
+        return None
+    if row is None:
+        return None
+    subdir = row.get("trash_subdir") or None
+    if subdir is None:
+        return None
+    return os.path.join(os.path.expanduser("~"), ".local",
+                        "share", "Trash", subdir)
+
+
 def main() -> int:
     repo_root = paths.REPO_ROOT
     state_dir = os.environ.get(
@@ -395,16 +428,17 @@ def main() -> int:
     for line in register_pass(state_dir, repo_root, du_timeout):
         print(line)
     if current["home"] >= 1:
-        trash_dir = os.environ.get(
-            TRASH_DIR_ENV,
-            os.path.join(os.path.expanduser("~"), ".local", "share", "Trash", "hatch"))
-        purged, reclaimed = trash_purge(trash_dir, datetime.now(timezone.utc))
-        if purged:
-            print(
-                f"STORAGE TRASH PURGE: purged the contents of {purged} "
-                f"trash entries older than 7 days ({fmt_bytes(reclaimed)} "
-                f"reclaimed) — entry metadata retained"
-            )
+        trash_dir = os.environ.get(TRASH_DIR_ENV) \
+            or _registered_trash_dir(repo_root)
+        if trash_dir is not None:
+            purged, reclaimed = trash_purge(
+                trash_dir, datetime.now(timezone.utc))
+            if purged:
+                print(
+                    f"STORAGE TRASH PURGE: purged the contents of {purged} "
+                    f"trash entries older than 7 days ({fmt_bytes(reclaimed)} "
+                    f"reclaimed) — entry metadata retained"
+                )
 
     if recorded is None:
         return 0  # baseline adoption is silent (detector discipline)

@@ -464,7 +464,7 @@ class LandedRegistryTests(unittest.TestCase):
         # the agent-admission census found
         # (declaration-reconcile, an agent job with no
         # designated executing surface) is resolved by
-        # retiring that entry to its Muse cron twin, so
+        # retiring that entry to its external cron twin, so
         # no tracked entry stands refused and every
         # tracked entry stands loaded.
         self.assertEqual(self.errors, [])

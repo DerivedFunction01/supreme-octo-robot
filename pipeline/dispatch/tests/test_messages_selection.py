@@ -23,7 +23,7 @@ def _plant_agent_author(case):
     takes the agent author from the environment, so a
     suite that posts as the agent configures one."""
     old = os.environ.get("DISPATCH_AGENT_AUTHOR")
-    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Agent"
 
     def restore():
         if old is None:
@@ -235,13 +235,13 @@ class TestSelectionPayload(SelectionCase):
                          send=True)
         with self.assertRaises(msg.MessageError):
             msg.create_message(
-                self.db, author="Muse", body="reply",
+                self.db, author="Agent", body="reply",
                 project_slug="alpha", parent_id=root["id"],
                 anchor_type="text", anchor_ref="plan.md",
                 selection=dict(TEXT_SELECTION), send=True)
         # A plain reply is fine (it inherits the anchor).
         reply = msg.create_message(
-            self.db, author="Muse", body="reply",
+            self.db, author="Agent", body="reply",
             project_slug="alpha", parent_id=root["id"],
             send=True)
         self.assertIsNone(reply["selection"])

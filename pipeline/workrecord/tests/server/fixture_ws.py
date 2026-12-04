@@ -127,7 +127,7 @@ def build_fixture_workspace(base: Path) -> dict:
     # store takes the agent author from the environment,
     # so the fixture names its own rather than relying on
     # a default in the store.
-    os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+    os.environ["DISPATCH_AGENT_AUTHOR"] = "Agent"
     base = Path(base)
     ws = base / "ws"
     state = base / "state"
@@ -251,7 +251,7 @@ def _build(base: Path, ws: Path, state: Path,
     from dispatch import messages as msg_mod
     msg_db = state / "messages.db"
     annotation = msg_mod.create_message(
-        msg_db, author="Muse",
+        msg_db, author="Agent",
         body="The step heading moved — re-check the "
              "anchor.",
         project_slug="alpha", anchor_type="text",
@@ -267,7 +267,7 @@ def _build(base: Path, ws: Path, state: Path,
         project_slug="alpha", anchor_type="none",
         send=False)
     done = msg_mod.create_message(
-        msg_db, author="Muse", body="Handled already.",
+        msg_db, author="Agent", body="Handled already.",
         project_slug="alpha", anchor_type="none",
         send=True)
     # The lifecycle is draft -> sent -> acknowledged ->

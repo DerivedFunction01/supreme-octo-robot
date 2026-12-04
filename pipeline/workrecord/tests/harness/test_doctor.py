@@ -577,7 +577,7 @@ class TestRunPost(unittest.TestCase):
         # (DISPATCH_AGENT_AUTHOR), so the harness names one.
         self._old_agent_author = os.environ.get(
             "DISPATCH_AGENT_AUTHOR")
-        os.environ["DISPATCH_AGENT_AUTHOR"] = "Muse"
+        os.environ["DISPATCH_AGENT_AUTHOR"] = "Agent"
         self.addCleanup(self._restore_agent_author)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

@@ -197,7 +197,7 @@ class LiveCensusCase(unittest.TestCase):
     and acked them, so the entry names it and arms;
     declaration-reconcile had no designated executing
     surface anywhere in evidence and was retired to its
-    Muse cron twin (its entry deleted), so it stands in
+    external cron twin (its entry deleted), so it stands in
     neither the fleet nor the refusals."""
 
     def setUp(self):
