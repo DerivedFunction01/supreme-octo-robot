@@ -71,27 +71,77 @@ SERIES = os.environ.get("FLAP_WATCH_SERIES",
                         os.path.join(paths.STATE_DIR, "flap-watch-series.jsonl"))
 ARMS_ROOT = os.environ.get("FLAP_WATCH_ARMS",
                            os.path.join(paths.STATE_DIR, "flap-watch-arms"))
+def _load_bindings(pipeline_root):
+    """The registry bindings module, loaded by path — the
+    standing by-path load form: bindings.py is import-free
+    by design, so no package import (and no sys.path
+    insertion) is needed to read it."""
+    spec = _importlib_util.spec_from_file_location(
+        "pipeline_registry_bindings",
+        os.path.join(pipeline_root, "registry", "bindings.py"))
+    module = _importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _WatchTargetView:
+    """The one registry surface watch_target_for reads:
+    the watch_targets rows of the live store, or none
+    when the store does not stand or does not parse."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def watch_targets(self):
+        return self._rows
+
+
+def _registered_watch_target(target_id):
+    """The watch-target row an id names in the pipeline
+    registry's live store, read directly under the
+    registry's fail-closed discipline: the store path is
+    the PIPELINE_REGISTRY_STORE override when set (a
+    relative value anchors at the registry package),
+    else <pipeline_root>/registry/var/registry.json,
+    the pipeline root derived from REPO. A missing or
+    malformed store, a watch_targets section of the
+    wrong type (store._clean treats it as empty), or an
+    unregistered id resolves to None."""
+    try:
+        pipeline_root = os.path.dirname(REPO)
+        store_path = os.environ.get("PIPELINE_REGISTRY_STORE")
+        if store_path:
+            if not os.path.isabs(store_path):
+                store_path = os.path.join(
+                    pipeline_root, "registry", store_path)
+        else:
+            store_path = os.path.join(
+                pipeline_root, "registry", "var", "registry.json")
+        with open(store_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        rows = data.get("watch_targets") \
+            if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return None
+        bindings = _load_bindings(pipeline_root)
+        return bindings.watch_target_for(
+            _WatchTargetView(rows), target_id)
+    except Exception:  # noqa: BLE001 - any load failure skips
+        return None
+
+
 def _registered_cgroup():
     """The flap cgroup path from the pipeline registry's
     watch_targets section (contract 01): the watch target
     named by WATCH_TARGET_ID, resolved through the registry
-    package under the pipeline root. An unset id, an absent
+    bindings loaded by path. An unset id, an absent
     registry, or a target with no flap_cgroup_path resolves
     to None — the cgroup arm skips cleanly on that host;
     tracked code carries no default cgroup path."""
     target_id = os.environ.get("WATCH_TARGET_ID") or ""
     if not target_id:
         return None
-    try:
-        pipeline_root = os.path.dirname(REPO)
-        if pipeline_root not in sys.path:
-            sys.path.insert(0, pipeline_root)
-        from registry import bindings, config, store
-        values, _sources = config.resolve_config()
-        registry = store.Registry.load(values["store_path"])
-        row = bindings.watch_target_for(registry, target_id)
-    except Exception:  # noqa: BLE001 - any load failure skips
-        return None
+    row = _registered_watch_target(target_id)
     if row is None:
         return None
     return row.get("flap_cgroup_path") or None
