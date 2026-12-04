@@ -11,6 +11,14 @@ routing registry:
   routing          the caller→chat tables (see routing.py)
   handlers         attention handler rows (§9.1)
   programmes       attention programme rows (§9.1)
+  harnesses        external-actor rows: an agentic
+                   platform or a dumb machine, its send
+                   transport and author identity
+                   (see bindings.py)
+  brokers          credential/egress broker profiles the
+                   venue surrogate resolves by id
+  watch_targets    host probe targets for the standing
+                   watches
 
 Machinery callers are code constants (callers.py) and are
 never listed in this file. The file itself is untracked
@@ -37,7 +45,8 @@ from . import paths as _paths
 STORE_VERSION = 1
 
 _SECTIONS = ("thread_callers", "token_callers", "routing",
-             "handlers", "programmes")
+             "handlers", "programmes", "harnesses", "brokers",
+             "watch_targets")
 
 
 def _load_platform_writer():
@@ -72,6 +81,9 @@ def empty_data() -> dict:
         },
         "handlers": [],
         "programmes": [],
+        "harnesses": [],
+        "brokers": [],
+        "watch_targets": [],
     }
 
 
@@ -102,7 +114,8 @@ def _clean(data) -> dict:
                 merged = dict(form)
                 merged.update(routing[table])
                 out["routing"][table] = merged
-    for section in ("handlers", "programmes"):
+    for section in ("handlers", "programmes", "harnesses",
+                    "brokers", "watch_targets"):
         if isinstance(data.get(section), list):
             out[section] = data[section]
     return out
@@ -157,3 +170,12 @@ class Registry:
 
     def programmes(self) -> list:
         return self.data["programmes"]
+
+    def harnesses(self) -> list:
+        return self.data["harnesses"]
+
+    def brokers(self) -> list:
+        return self.data["brokers"]
+
+    def watch_targets(self) -> list:
+        return self.data["watch_targets"]

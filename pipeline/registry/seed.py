@@ -14,9 +14,14 @@ hand-copied:
 - `export` writes the store back out as the per-form
   files: the thread-caller file form, the connector
   token-caller map, the three routing tables in their
-  native forms, and — new at this step — handlers.json
-  and programmes.json, the tracked seed/export form
-  attention's registries have never had.
+  native forms, handlers.json and programmes.json (the
+  tracked seed/export form attention's registries have
+  never had), and harness-bindings.json — the harness,
+  broker, and watch-target sections in their fixture
+  form. The capture carries no binding sections (they
+  postdate it), so a capture seed leaves them empty; the
+  examples seed reads them from
+  fixtures/harness-bindings.example.json.
 
 Secrets discipline: the token section carries hashes
 only, exactly as captured; raw tokens exist nowhere in
@@ -158,6 +163,12 @@ def seed_from_examples(fixtures) -> dict:
     programme = _read_json(os.path.join(fixtures,
                                         "attention-programme.json"))
     data["programmes"] = [programme]
+    bindings = _read_json(os.path.join(
+        fixtures, "harness-bindings.example.json"))
+    for section in ("harnesses", "brokers", "watch_targets"):
+        rows = bindings.get(section)
+        data[section] = list(rows) if isinstance(rows, list) \
+            else []
     return data
 
 
@@ -226,6 +237,11 @@ def export_forms(registry, out_dir) -> list:
                                     sort_keys=True) + "\n")
     put("programmes.json", json.dumps(registry.programmes(), indent=2,
                                       sort_keys=True) + "\n")
+    put("harness-bindings.json", json.dumps(
+        {"harnesses": registry.harnesses(),
+         "brokers": registry.brokers(),
+         "watch_targets": registry.watch_targets()},
+        indent=2, sort_keys=True) + "\n")
     return written
 
 

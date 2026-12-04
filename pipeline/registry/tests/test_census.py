@@ -23,7 +23,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from registry import seed
+from registry import bindings, seed
 from registry.attention import directory
 from registry.callers import callers, routing, tokens
 from registry.store import Registry
@@ -317,7 +317,7 @@ class CensusTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             written = seed.export_forms(self.registry, tmp)
-            self.assertEqual(len(written), 7)
+            self.assertEqual(len(written), 8)
             import json
             callers_form = json.loads(
                 (Path(tmp) / "callers.json").read_text())
@@ -334,6 +334,13 @@ class CensusTests(unittest.TestCase):
             self.assertEqual(
                 restart["prefixes"]["brambleford-"]["chat"],
                 "00000000-0000-4000-8000-000000000006")
+            # The capture predates the binding sections:
+            # they export present and empty.
+            binding_forms = json.loads(
+                (Path(tmp) / "harness-bindings.json").read_text())
+            self.assertEqual(binding_forms, {
+                "brokers": [], "harnesses": [],
+                "watch_targets": []})
 
     def test_seed_examples_build_the_fictional_form(self):
         registry = Registry(seed.seed_from_examples(FIXTURES))
@@ -346,6 +353,113 @@ class CensusTests(unittest.TestCase):
             self.assertEqual(directory.validate_handler_row(row), [])
         for row in registry.programmes():
             self.assertEqual(directory.validate_programme_row(row), [])
+        # The binding sections seed from the fictional
+        # fixture: one agent-platform harness on a cli
+        # transport, one dumb-machine on a webhook, three
+        # broker modes, one watch target — all valid, all
+        # resolving by exact id.
+        self.assertEqual(len(registry.harnesses()), 2)
+        self.assertEqual(len(registry.brokers()), 3)
+        self.assertEqual(len(registry.watch_targets()), 1)
+        for row in registry.harnesses():
+            self.assertEqual(bindings.validate_harness_row(row),
+                             [], row.get("id"))
+        for row in registry.brokers():
+            self.assertEqual(bindings.validate_broker_row(row),
+                             [], row.get("id"))
+        for row in registry.watch_targets():
+            self.assertEqual(
+                bindings.validate_watch_target_row(row), [],
+                row.get("id"))
+        agent = bindings.harness_for(registry, "example-agent")
+        self.assertEqual(agent["kind"], "agent-platform")
+        self.assertEqual(
+            bindings.send_transport_for(registry, "example-agent"),
+            {"argv": ["example-agent-client", "chat-send"],
+             "credential_env": "EXAMPLE_AGENT_TOKEN",
+             "mode": "cli"})
+        self.assertEqual(
+            bindings.author_identity_for(registry, "example-agent"),
+            {"label": "Agent", "role": "agent"})
+        hook = bindings.harness_for(registry, "cron-hook")
+        self.assertEqual(hook["kind"], "dumb-machine")
+        self.assertEqual(
+            bindings.send_transport_for(registry, "cron-hook")
+            ["mode"], "webhook")
+        broker = bindings.broker_for(registry,
+                                      "example-socket-broker")
+        self.assertEqual(broker["mode"], "unix-socket-proxy")
+        self.assertEqual(
+            bindings.broker_for(registry, "direct-broker"),
+            {"id": "direct-broker", "mode": "direct"})
+        target = bindings.watch_target_for(registry, "local-host")
+        self.assertEqual(target["trash_subdir"], "example-trash")
+
+
+class BindingRegistrationTests(unittest.TestCase):
+    """The binding sections' own discipline: lookups are
+    fail-closed (an unregistered id resolves to None,
+    never a default), validation names malformed rows,
+    and the store's shape discipline drops a binding
+    section of the wrong type to its empty form."""
+
+    def test_unregistered_ids_resolve_to_none(self):
+        registry = Registry.empty()
+        self.assertIsNone(bindings.harness_for(registry, "nope"))
+        self.assertIsNone(bindings.broker_for(registry, "nope"))
+        self.assertIsNone(
+            bindings.watch_target_for(registry, "nope"))
+        self.assertIsNone(
+            bindings.send_transport_for(registry, "nope"))
+        self.assertIsNone(
+            bindings.author_identity_for(registry, "nope"))
+        self.assertIsNone(bindings.harness_for(registry, ""))
+        self.assertIsNone(bindings.harness_for(registry, None))
+
+    def test_wrong_typed_sections_fall_back_to_empty(self):
+        registry = Registry({"harnesses": {"id": "x"},
+                             "brokers": "nope",
+                             "watch_targets": 7})
+        self.assertEqual(registry.harnesses(), [])
+        self.assertEqual(registry.brokers(), [])
+        self.assertEqual(registry.watch_targets(), [])
+
+    def test_harness_validation_names_its_problems(self):
+        self.assertTrue(bindings.validate_harness_row({}))
+        self.assertTrue(bindings.validate_harness_row(
+            {"id": "x", "kind": "agent-platform",
+             "author_label": "Agent", "role": "agent",
+             "send_transport": {"mode": "cli"}}))
+        self.assertTrue(bindings.validate_harness_row(
+            {"id": "x", "kind": "dumb-machine",
+             "author_label": "Hook", "role": "machine",
+             "send_transport": {"mode": "webhook"}}))
+        self.assertEqual(bindings.validate_harness_row(
+            {"id": "x", "kind": "dumb-machine",
+             "author_label": "Hook", "role": "machine",
+             "send_transport": {"mode": "stdout"}}), [])
+
+    def test_broker_validation_names_its_problems(self):
+        self.assertTrue(bindings.validate_broker_row(
+            {"id": "b", "mode": "unix-socket-proxy"}))
+        self.assertTrue(bindings.validate_broker_row(
+            {"id": "b", "mode": "env-passthru"}))
+        self.assertTrue(bindings.validate_broker_row(
+            {"id": "b", "mode": "direct",
+             "egress_proxy_port": 70000}))
+        self.assertEqual(bindings.validate_broker_row(
+            {"id": "b", "mode": "direct"}), [])
+        self.assertEqual(bindings.validate_broker_row(
+            {"id": "b", "mode": "unix-socket-proxy",
+             "authd_socket_vm": "/run/example/authd.sock",
+             "socket_env_var": "EXAMPLE_AUTHD_SOCK"}), [])
+
+    def test_watch_target_validation_names_its_problems(self):
+        self.assertTrue(bindings.validate_watch_target_row({}))
+        self.assertTrue(bindings.validate_watch_target_row(
+            {"id": "h", "trash_subdir": 3}))
+        self.assertEqual(bindings.validate_watch_target_row(
+            {"id": "h"}), [])
 
 
 if __name__ == "__main__":

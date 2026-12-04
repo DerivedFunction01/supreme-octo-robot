@@ -145,6 +145,61 @@ a record; the wake address is a separate routing decision)
 is contract 05's; this registry is the table it resolves
 against (**SCH8**'s table half).
 
+## Harness, broker, and watch-target registrations
+
+External actors register their runtime bindings in this
+same registry, as three more sections of the one store
+(schema: `schemas/harness-binding.schema.json`; fixture:
+`fixtures/harness-bindings.example.json`, the tracked
+fictional seed; implementation: `pipeline/registry/
+bindings.py`). Registrations are data in the untracked
+live store (`var/registry.json`); no tracked code names
+a platform's daemon, socket, or proxy as a fallback.
+
+- **Harnesses** — `{id, kind: agent-platform |
+  dumb-machine, author_label, role: agent | machine,
+  send_transport: {mode: cli | webhook | stdout, argv?,
+  url?, credential_env?}, capabilities?}`. The harness
+  row is the consumer's author identity: its label and
+  role are what surfaces render for content it authors
+  (the owner's own authorship is not a registration —
+  it carries role `owner` outside this registry). A
+  `cli` transport requires `argv`; a `webhook` transport
+  requires `url`; `stdout` needs neither, so a dumb
+  machine with no chat daemon can consume delivery
+  records directly. `credential_env` names the
+  environment variable carrying the credential; the
+  value is never stored.
+- **Brokers** — `{id, mode: unix-socket-proxy |
+  env-passthru | direct, authd_socket_vm?,
+  egress_proxy_host?, egress_proxy_port?, ca_bundle_vm?,
+  socket_env_var?}`. A venue surrogate bridge resolves
+  its profile by the id its manifest declares. A
+  `unix-socket-proxy` broker requires `authd_socket_vm`
+  and `socket_env_var`; an `env-passthru` broker
+  requires `socket_env_var`; a machine with no socket
+  proxy registers an explicit `direct` broker.
+- **Watch targets** — `{id, flap_cgroup_path?,
+  trash_subdir?}`: the host probe paths the standing
+  watches read. Both fields are optional — a watch
+  whose target field is unregistered skips cleanly on
+  that host.
+
+**Fail-closed:** every lookup is exact-id
+(`bindings.harness_for` / `broker_for` /
+`watch_target_for`, plus the `send_transport_for` and
+`author_identity_for` projections). An unregistered id
+resolves to nothing and the consumer refuses cleanly;
+there is no built-in default transport or broker.
+**Lookup is file/CLI only** — the store file and the
+seed CLI are the whole surface; this registry exposes
+no HTTP discovery endpoint. Seed/export: `seed.py`'s
+`seed-examples` reads the three sections from the
+fixture and `export` writes them back as
+`harness-bindings.json`; the consolidation capture
+predates these sections, so a capture seed leaves
+them empty.
+
 ## Preserve clauses carried
 
 RUN3 (caller attribution semantics, whole), SCH7 (token
