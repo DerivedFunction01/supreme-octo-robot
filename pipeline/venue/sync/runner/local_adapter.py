@@ -567,32 +567,51 @@ class LocalAdapter:
             surrogate = rec.get("surrogate") or {}
             if surrogate:
                 # The surrogate bridge's launch environment
-                # (sync/runner/surrogate_bridge.py): the
-                # bridged authd socket in the run dir, the
+                # (sync/runner/surrogate_bridge.py), shaped
+                # by the record stamp's broker mode: a
+                # unix-socket-proxy stamp carries the
+                # bridged authd socket in the run dir under
+                # the broker's registered socket variable
+                # (the stamp's socket_env_var — the name is
+                # registry data, never a constant here), the
                 # egress proxy retargeted at the bridged
                 # port, and the CA variables at the bundle
-                # the dispatch staged. The proxy URL is
-                # computed here, in the dispatch process —
-                # it never rides the record.
+                # the dispatch staged; an env-passthru stamp
+                # passes the dispatch environment's own
+                # value under that variable through; a
+                # direct stamp stamps nothing. The proxy URL
+                # is computed here, in the dispatch process
+                # — it never rides the record. A stamp with
+                # no mode predates broker stamps and reads
+                # as the socket-proxy form it was launched
+                # under.
                 from pathlib import Path
 
                 surrogate_bridge = _bridge
 
-                prox = surrogate_bridge.proxy_url(
-                    int(surrogate["port"]),
-                    pin_files=[
-                        Path.home() / "workspace" / ".local-fwd.env",
-                        Path.home() / "workspace" / ".local-fwd-hp-envy.env",
-                    ],
-                )
-                if prox:
-                    env_prefix += (
-                        f"JARVIS_AUTHD_SOCK=$PWD/{surrogate_bridge.SOCKET_NAME} "
-                        f"HTTPS_PROXY={prox} https_proxy={prox} "
-                        f"SSL_CERT_FILE=$PWD/{surrogate_bridge.CA_NAME} "
-                        f"REQUESTS_CA_BUNDLE=$PWD/{surrogate_bridge.CA_NAME} "
-                        f"CURL_CA_BUNDLE=$PWD/{surrogate_bridge.CA_NAME} "
+                mode = surrogate.get("mode", "unix-socket-proxy")
+                sock_var = surrogate.get("socket_env_var")
+                if mode == "env-passthru":
+                    value = surrogate_bridge.passthru_socket_value(surrogate)
+                    if sock_var and value:
+                        env_prefix += f"{sock_var}={value} "
+                elif mode != "direct":
+                    prox = surrogate_bridge.proxy_url(
+                        int(surrogate["port"]),
+                        pin_files=[
+                            Path.home() / "workspace" / ".local-fwd.env",
+                            Path.home() / "workspace" / ".local-fwd-hp-envy.env",
+                        ],
                     )
+                    if prox:
+                        if sock_var:
+                            env_prefix += f"{sock_var}=$PWD/{surrogate_bridge.SOCKET_NAME} "
+                        env_prefix += (
+                            f"HTTPS_PROXY={prox} https_proxy={prox} "
+                            f"SSL_CERT_FILE=$PWD/{surrogate_bridge.CA_NAME} "
+                            f"REQUESTS_CA_BUNDLE=$PWD/{surrogate_bridge.CA_NAME} "
+                            f"CURL_CA_BUNDLE=$PWD/{surrogate_bridge.CA_NAME} "
+                        )
             if rec.get("shard_parent"):
                 env_prefix += (
                     f"SHARD_PARENT={rec['shard_parent']} "

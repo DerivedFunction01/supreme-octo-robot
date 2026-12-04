@@ -160,7 +160,7 @@ check(
 );
 check("filter: All segment", await clickRadio("all"));
 await sleep(150);
-await setSearch("gmail");
+await setSearch("mail");
 await sleep(200);
 check(
   "search filters jobs",
