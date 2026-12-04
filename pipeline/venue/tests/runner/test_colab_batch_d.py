@@ -472,25 +472,25 @@ def load_execute(repo_root: Path, uploads: list, subdir_calls: list):
     def save_record(rec):
         saves.append(json.loads(json.dumps(rec)))
 
-    def upload_one(session, src, dest_name, tag, remote_dir=None):
+    def upload_one(session, src, dest_name, tag, remote_dir=None, heartbeat=None):
         uploads.append({"src_bytes": Path(src).read_bytes(), "dest": dest_name, "remote_dir": remote_dir})
         return None
 
-    def ensure_run_subdirs(session, run_id, subdirs):
+    def ensure_run_subdirs(session, run_id, subdirs, heartbeat=None):
         subdir_calls.append((session, run_id, list(subdirs)))
         return None
 
     for leaf, attrs in (
         ("launch", {
             "build_launch_stamp": lambda remote_script, remote_out, job_args, run_id: "STAMP",
-            "drive_branch_window": lambda *a: None,
-            "ensure_run_dir": lambda session, run_id: None,
+            "drive_branch_window": lambda *a, **k: None,
+            "ensure_run_dir": lambda session, run_id, **k: None,
             "ensure_run_subdirs": ensure_run_subdirs,
             "rewrite_upload_args": lambda args, names, run_id: list(args),
             "run_upload_dir": lambda run_id: f"runs/{run_id}",
             "stamp_transport_span": lambda rec: None,
             "upload_one": upload_one,
-            "upload_seed_files": lambda session, seed_ctx, run_id: None,
+            "upload_seed_files": lambda session, seed_ctx, run_id, **k: None,
         }),
         ("pull", {"finalize_run": lambda *a, **k: (0, {"state": "complete"}), "pull_outputs": lambda *a: None}),
         ("reader", {

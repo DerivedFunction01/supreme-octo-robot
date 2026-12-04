@@ -16,9 +16,15 @@ alone, at any record age. The negative specimens are the
 boundaries: a live launcher is healthy at any age (the
 pre-acquire stretch is legitimately minutes long), a
 daemonize record is claims' classes' alone, a record
-past any launch stamp is the reconciles', a shard set's
-parent is driven by its set, and a pre-change record
-carrying no birth stamps is never decided here. These
+past any launch stamp is the reconciles', a resumed
+record is its new incarnation's (the birth pid no longer
+names the driver), a shard set's parent is driven by its
+set, and a pre-change record carrying no birth stamps is
+never decided here. A session stamp decides nothing in
+either direction: assignment precedes the launch on
+every leg, and the bake-off specimen — a warm session
+assigned, the kill landing inside the first upload —
+wears one over a dead birth pid and settles here. These
 pins drive birth.py against a stub foundation rooted in
 a tmp dir, test_claims' loader shape.
 """
@@ -90,30 +96,52 @@ def test_launch_lost_decides_on_the_birth_face_alone(tmp_path):
 
 def test_launch_lost_negative_specimens(tmp_path):
     """Every boundary of the class, one record each: a
-    live birth pid (healthy at any age); the daemonize
-    form (its birth pid is the parent's, dead by design —
-    claims' classes govern it); a daemon child stamp
-    riding the record; any launch stamp landed
-    (launch_at, launch_confirmed_at, session — the
-    launch began, and its truth is the reconciles'); a
-    shard set's parent (driven by its set, its submitter
-    dead by design); a non-starting state; a malformed
-    birth pid (not a dead process, an undecidable one);
-    and the pre-change record, carrying no birth stamps
-    at all — the time proxy remains its only verdict."""
+    live birth pid (healthy at any age — including with
+    a session stamp, which is assignment, not life); the
+    daemonize form (its birth pid is the parent's, dead
+    by design — claims' classes govern it); a daemon
+    child stamp riding the record; any launch stamp
+    landed (launch_at, launch_confirmed_at — the launch
+    began, and its truth is the reconciles'); a resumed
+    record (the re-drive keeps the dead birth pid while
+    a live resume process drives — the birth face no
+    longer names the driver, and the stale-starting
+    clock, which reads resumed_at, governs the new
+    incarnation); a shard set's parent (driven by its
+    set, its submitter dead by design); a non-starting
+    state; a malformed birth pid (not a dead process, an
+    undecidable one); and the pre-change record,
+    carrying no birth stamps at all — the time proxy
+    remains its only verdict."""
     birth = load_birth(tmp_path / "runs", tmp_path / "var")
     assert not birth.launch_lost(_starting("job-live", birth_pid=os.getpid()))
+    assert not birth.launch_lost(_starting("job-live-session", birth_pid=os.getpid(), session="some-session"))
     assert not birth.launch_lost(_starting("job-daemonize", birth_form="daemonize"))
     assert not birth.launch_lost(_starting("job-daemon-child", daemon_child_pid=_dead_pid()))
     assert not birth.launch_lost(_starting("job-launch-at", launch_at=STARTED))
     assert not birth.launch_lost(_starting("job-confirmed", launch_confirmed_at=STARTED))
-    assert not birth.launch_lost(_starting("job-session", session="some-session"))
+    assert not birth.launch_lost(_starting("job-resumed", resumed_at=STARTED, session="some-session"))
     assert not birth.launch_lost(_starting("job-shard-parent", shard_run_ids=["job-1", "job-2"]))
     assert not birth.launch_lost(_starting("job-claiming", state="claiming"))
     assert not birth.launch_lost(_starting("job-malformed", birth_pid="424242"))
     pre_change = {"run_id": "job-pre-change", "job": "job", "venue": "colab",
                   "state": "starting", "started_at": STARTED}
     assert not birth.launch_lost(pre_change)
+
+
+def test_launch_lost_decides_the_bakeoff_shape(tmp_path):
+    """The bake-off record's exact shape: starting, a
+    warm session already assigned, frozen in the
+    uploading phase, no launch stamps, a foreground
+    birth whose pid is dead. The session stamp excluded
+    this record when the verdict read one — assignment
+    is not a launch, and the record settles on its birth
+    face alone."""
+    birth = load_birth(tmp_path / "runs", tmp_path / "var")
+    rec = _starting("derivative-bakeoff-bases-20261204T211859Z",
+                    session="azure-oasis-52-r1796383754", launch_phase="uploading",
+                    resumed=False)
+    assert birth.launch_lost(rec)
 
 
 def test_settle_launch_losts_closes_only_the_birth_lost(tmp_path):
@@ -140,3 +168,21 @@ def test_settle_launch_losts_closes_only_the_birth_lost(tmp_path):
     assert "foreground" in rec["error"]
     assert _read(runs, "job-live")["state"] == "starting"
     assert _read(runs, "job-pre-change")["state"] == "starting"
+
+
+def test_settle_launch_losts_closes_the_session_stamped_corpse(tmp_path):
+    """The bake-off shape in the store: session-stamped,
+    phase uploading, birth pid dead — the pass settles
+    it in one pass, while its resumed twin (same dead
+    birth pid, a resumed_at the re-drive stamped) stands
+    for the stale-starting clock."""
+    runs = tmp_path / "runs"
+    birth = load_birth(runs, tmp_path / "var")
+    _plant(runs, _starting("job-bakeoff", session="azure-oasis-52-r1796383754",
+                           launch_phase="uploading"))
+    _plant(runs, _starting("job-resumed", resumed_at=STARTED, session="azure-oasis-52-r1796383754"))
+    findings = birth.settle_launch_losts()
+    assert [f["run_id"] for f in findings] == ["job-bakeoff"]
+    assert _read(runs, "job-bakeoff")["state"] == "failed"
+    assert _read(runs, "job-bakeoff")["launch_lost"] is True
+    assert _read(runs, "job-resumed")["state"] == "starting"

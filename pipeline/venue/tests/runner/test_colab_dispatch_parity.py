@@ -314,13 +314,13 @@ def load_execute(repo_root: Path, colab) -> tuple:
     for leaf, attrs in (
         ("launch", {
             "build_launch_stamp": lambda remote_script, remote_out, job_args, run_id: "STAMP",
-            "drive_branch_window": lambda *a: None,
-            "ensure_run_dir": lambda session, run_id: None,
+            "drive_branch_window": lambda *a, **k: None,
+            "ensure_run_dir": lambda session, run_id, **k: None,
             "rewrite_upload_args": lambda args, names, run_id: list(args),
             "run_upload_dir": lambda run_id: f"runs/{run_id}",
             "stamp_transport_span": lambda rec: None,
-            "upload_one": lambda session, src, dest_name, tag, remote_dir=None: None,
-            "upload_seed_files": lambda session, seed_ctx, run_id: None,
+            "upload_one": lambda session, src, dest_name, tag, remote_dir=None, **k: None,
+            "upload_seed_files": lambda session, seed_ctx, run_id, **k: None,
         }),
         ("pull", {"finalize_run": lambda *a, **k: (0, {"state": "complete"}), "pull_outputs": lambda *a: None}),
         ("reader", {

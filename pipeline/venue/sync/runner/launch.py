@@ -21,6 +21,7 @@ from .foundation import (
     transfer,
 )
 from .manifest_shape import parse_transport, transport_error
+from .reap import REAP_SELECT_SOURCE, build_launch_stamp
 from .upload_window import channel_stall_error, degraded_gate, upload_budget_s
 
 # Pre-launch uploads above this size move through the chunked
@@ -77,7 +78,7 @@ def run_upload_dir(run_id: str) -> str:
     return f"runs/{run_id}"
 
 
-def _ensure_remote_dirs(session: str, run_id: str, rels: list[str], tag: str) -> str | None:
+def _ensure_remote_dirs(session: str, run_id: str, rels: list[str], tag: str, heartbeat=None) -> str | None:
     """Create remote directories under the session root
     before uploads land in them: an upload into a directory
     that does not exist fails on the far side (the
@@ -123,6 +124,8 @@ def _ensure_remote_dirs(session: str, run_id: str, rels: list[str], tag: str) ->
     for attempt in range(attempts):
         if attempt:
             time.sleep(backoff * attempt)
+        if heartbeat is not None:
+            heartbeat()
         try:
             r = colab("exec", "-s", session, "--timeout", "120", "-f", str(script), timeout=300)
         except subprocess.TimeoutExpired:
@@ -142,20 +145,20 @@ def _ensure_remote_dirs(session: str, run_id: str, rels: list[str], tag: str) ->
     return error
 
 
-def ensure_run_dir(session: str, run_id: str) -> str | None:
+def ensure_run_dir(session: str, run_id: str, heartbeat=None) -> str | None:
     """Create the run's remote upload directory before its
     first upload (see _ensure_remote_dirs)."""
-    return _ensure_remote_dirs(session, run_id, [run_upload_dir(run_id)], "run-dir")
+    return _ensure_remote_dirs(session, run_id, [run_upload_dir(run_id)], "run-dir", heartbeat)
 
 
-def ensure_run_subdirs(session: str, run_id: str, subdirs: list[str]) -> str | None:
+def ensure_run_subdirs(session: str, run_id: str, subdirs: list[str], heartbeat=None) -> str | None:
     """Create subdirectories of the run's upload directory
     (the grouped envelope's per-job dirs) under the same
     discipline as the run dir's own create: a staged upload
     addressed into a per-job subdir fails on the far side
     exactly as one addressed into a missing run dir does."""
     rels = [f"{run_upload_dir(run_id)}/{sub}" for sub in subdirs]
-    return _ensure_remote_dirs(session, run_id, rels, "run-subdirs")
+    return _ensure_remote_dirs(session, run_id, rels, "run-subdirs", heartbeat)
 
 
 def rewrite_upload_args(args, upload_names, run_id) -> list:
@@ -187,7 +190,7 @@ def rewrite_upload_args(args, upload_names, run_id) -> list:
     return out
 
 
-def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: str | None = None) -> str | None:
+def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: str | None = None, heartbeat=None) -> str | None:
     """One pre-launch upload, verified before the job starts.
     A failed or short transfer is an error HERE — never a
     missing file discovered inside the job later (a
@@ -201,7 +204,21 @@ def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: st
     <remote_dir>/<dest_name> instead of the bare session-root
     slot; the verify is identical, and errors and the launch
     journal keep naming dest_name. Returns an error string,
-    or None on a verified landing."""
+    or None on a verified landing.
+
+    heartbeat, when the window passes one (execute's
+    launch-window stamp), is invoked before every funnel
+    call this upload makes — the transfer, the plain
+    upload, each verify-probe attempt — so the record's
+    launch_window_at prices the window's last call, not
+    its birth: the stale-starting clock
+    (starting_settle._freshest_launcher_stamp) reads the
+    stamp as launcher evidence, and a live-but-slow window
+    refreshes it per call while a dead one ages from its
+    last call. The kill specimen (2026-12-04) landed
+    inside this function's verify-probe exec, ~45 s after
+    the record's birth, with no stamp between birth and
+    the probe to say the window had ever moved."""
     slot = f"{remote_dir}/{dest_name}" if remote_dir else dest_name
     # The window's stall policy (upload_window): one wall
     # budget for this file's whole discipline, consulted
@@ -224,6 +241,8 @@ def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: st
         # The chunked transfer enforces its own wall budget
         # (transfer.UPLOAD_BUDGET_S); its stall verdict maps
         # to the window's named error below.
+        if heartbeat is not None:
+            heartbeat()
         up = transfer.chunked_upload(session, src, slot, staging_token=tag)
         lease.append_launch_outcome(REPO, session, "upload", bool(up["ok"]), dest_name)
         if not up["ok"]:
@@ -231,6 +250,8 @@ def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: st
                 return channel_stall_error(dest_name, "chunked upload", time.monotonic() - window_started, budget_s)
             return f"chunked upload failed: {json.dumps(up)[:300]}"
         return None
+    if heartbeat is not None:
+        heartbeat()
     try:
         r = colab("upload", "-s", session, str(src), f"/content/{slot}", timeout=_upload_timeout_s(src.stat().st_size))
     except subprocess.TimeoutExpired:
@@ -302,6 +323,8 @@ def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: st
                 break
             if probe_backoff:
                 time.sleep(probe_backoff * (attempt - 1))
+        if heartbeat is not None:
+            heartbeat()
         try:
             pr = colab("exec", "-s", session, "--timeout", "120", "-f", str(probe), timeout=probe_timeout)
         except subprocess.TimeoutExpired:
@@ -334,7 +357,7 @@ def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: st
 PLANT_PROBE_TIMEOUT_S = 120
 
 
-def verify_git_plant(session: str, run_id: str) -> str | None:
+def verify_git_plant(session: str, run_id: str, heartbeat=None) -> str | None:
     """Verify the session's GitHub git plant before a branch
     clone trusts it (plant cure). The plant —
     the account key and the pinned known-hosts in the
@@ -384,6 +407,8 @@ def verify_git_plant(session: str, run_id: str) -> str | None:
         "failed = [name for name, ok in checks.items() if not ok]\n"
         "print(json.dumps({'failed': failed, 'greeting': greeting[-200:]}))\n"
     )
+    if heartbeat is not None:
+        heartbeat()
     try:
         r = colab("exec", "-s", session, "--timeout", str(PLANT_PROBE_TIMEOUT_S), "-f", str(driver), timeout=PLANT_PROBE_TIMEOUT_S + 60)
         out = r.stdout or ""
@@ -404,7 +429,7 @@ def verify_git_plant(session: str, run_id: str) -> str | None:
     return None
 
 
-def prepare_branch(session: str, transport: dict, clone_url: str, dest: str, run_id: str) -> "tuple[str | None, dict]":
+def prepare_branch(session: str, transport: dict, clone_url: str, dest: str, run_id: str, heartbeat=None) -> "tuple[str | None, dict]":
     """Drive the run's own base clone to the declared branch
     tip before launch (branch transport plan, Step 2): the
     snapshot build and the code-payload upload are skipped —
@@ -442,11 +467,11 @@ def prepare_branch(session: str, transport: dict, clone_url: str, dest: str, run
     unhealthy plant is a refusal HERE naming the plant,
     never a host-key failure buried in the clone's
     output."""
-    plant_err = verify_git_plant(session, run_id)
+    plant_err = verify_git_plant(session, run_id, heartbeat)
     if plant_err is not None:
         lease.append_launch_outcome(REPO, session, "branch", False, "plant")
         return f"branch transport: {plant_err}", {}
-    err = upload_one(session, REPO / "sync" / "base_clone.sh", "base_clone.sh", run_id, remote_dir=run_upload_dir(run_id))
+    err = upload_one(session, REPO / "sync" / "base_clone.sh", "base_clone.sh", run_id, remote_dir=run_upload_dir(run_id), heartbeat=heartbeat)
     if err is not None:
         return f"branch transport: base_clone.sh upload: {err}", {}
     driver = REPO / "var" / f"branch-{run_id}.py"
@@ -456,6 +481,8 @@ def prepare_branch(session: str, transport: dict, clone_url: str, dest: str, run
         f"r = subprocess.run(['bash',{run_upload_dir(run_id) + '/base_clone.sh'!r},{clone_url!r},{'/content/' + run_upload_dir(run_id) + '/' + dest!r},{transport['branch']!r},{transport['sha']!r}], capture_output=True, text=True)\n"
         "print(r.stdout); print(r.stderr[-500:])\n"
     )
+    if heartbeat is not None:
+        heartbeat()
     try:
         r = colab("exec", "-s", session, "--timeout", "1800", "-f", str(driver), timeout=1900)
         out = r.stdout or ""
@@ -533,12 +560,12 @@ def transport_setup(rec, job, seed_ctx) -> "tuple[dict | None, str | None, dict 
     return transport, err, branch_ctx
 
 
-def drive_branch_window(session, rec, transport, branch_ctx, run_id) -> "str | None":
+def drive_branch_window(session, rec, transport, branch_ctx, run_id, heartbeat=None) -> "str | None":
     """The launch-window branch drive: prepare_branch, then
     stamp the asserted dest/head and the substrate upload's
     bytes on the record's transport. Returns prepare_branch's
     error, or None; the caller persists the record."""
-    err, info = prepare_branch(session, transport, branch_ctx["clone_url"], branch_ctx["dest"], run_id)
+    err, info = prepare_branch(session, transport, branch_ctx["clone_url"], branch_ctx["dest"], run_id, heartbeat)
     if err is not None:
         return err
     rec["transport"].update(dest=info["dest"], head=info["head"])
@@ -546,7 +573,7 @@ def drive_branch_window(session, rec, transport, branch_ctx, run_id) -> "str | N
     return None
 
 
-def upload_seed_files(session, seed_ctx, run_id) -> "str | None":
+def upload_seed_files(session, seed_ctx, run_id, heartbeat=None) -> "str | None":
     """The seed's uploads: the bundle (chunked — it can
     exceed the single-file ceiling), its manifest, the
     apply script, and the argv module the apply loads land
@@ -561,18 +588,20 @@ def upload_seed_files(session, seed_ctx, run_id) -> "str | None":
     gate_error = degraded_gate(session, seed_ctx["bundle_path"].name)
     if gate_error is not None:
         return f"bundle seed: {gate_error}"
+    if heartbeat is not None:
+        heartbeat()
     up = transfer.chunked_upload(session, seed_ctx["bundle_path"], f"{rd}/{seed_ctx['bundle_path'].name}", staging_token=run_id)
     if not up["ok"]:
         return f"bundle seed: chunked upload failed: {json.dumps(up)[:300]}"
-    err = upload_one(session, Path(str(seed_ctx["bundle_path"]) + ".manifest.json"), seed_ctx["bundle_path"].name + ".manifest.json", run_id, remote_dir=rd)
+    err = upload_one(session, Path(str(seed_ctx["bundle_path"]) + ".manifest.json"), seed_ctx["bundle_path"].name + ".manifest.json", run_id, remote_dir=rd, heartbeat=heartbeat)
     if err is None:
-        err = upload_one(session, REPO / "sync" / "apply_bundle_remote.py", "apply_bundle_remote.py", run_id, remote_dir=rd)
+        err = upload_one(session, REPO / "sync" / "apply_bundle_remote.py", "apply_bundle_remote.py", run_id, remote_dir=rd, heartbeat=heartbeat)
     if err is None:
         # The apply payload loads the unified argv module from
         # beside itself — no venue tree exists at the payload
         # home — so the module uploads beside it under its
         # bare name.
-        err = upload_one(session, PLATFORM_ARGV, "argv.py", run_id, remote_dir=rd)
+        err = upload_one(session, PLATFORM_ARGV, "argv.py", run_id, remote_dir=rd, heartbeat=heartbeat)
     if err is not None:
         return f"bundle seed: {err}"
     return None
@@ -637,143 +666,6 @@ def stamp_transport_span(rec) -> None:
         rec["transport"]["claim_to_launch_s"] = round(launched - claimed, 1)
 
 
-# --- The job-end process reap ----------------------------------------------
-# A job's payload can leave processes behind on the session:
-# a server an early leg starts for the job's own later legs
-# is still holding its port after the payload exits, and the
-# next run on the session inherits the collision (specimen:
-# specimen-scenes-20261123T071153Z — the scenes
-# server survived its job's cleanup and the port-after leg
-# failed on the held port; a predecessor lane hit the same
-# zombie-port class). The launch stamp wrapper
-# (build_launch_stamp, below) therefore reaps at job end,
-# scoped to the run: a process is the run's when its working
-# directory or one of its open files sits under one of the
-# run's own directories — the Step 5 upload dir
-# (runs/<run_id>/) or the run's out dir — and nothing else
-# is ever signalled. Conservative by construction: an
-# inspection gap (cwd or fd table unreadable) is no
-# evidence, and the payload's own group members the dir
-# test cannot scope are left alive and named in the reap
-# stamp the wrapper writes into the job's output. The
-# selection is a pure function over a process-table
-# snapshot, kept as source (REAP_SELECT_SOURCE) because the
-# wrapper carries it verbatim onto the session; the unit
-# tests exec the same source, so the tested selection is
-# the shipped one.
-
-REAP_GRACE_S = 3
-
-REAP_SELECT_SOURCE = '''def _reap_select(procs, scope_dirs, own_pid, group_pid):
-    """Choose the job-end reap's victims from a process-table
-    snapshot: a process is the run's when its working
-    directory or one of its open files sits under a scope
-    dir (the run's own directories); the payload's other
-    group members — the job's own processes the dir test
-    cannot scope — are reported as unscoped, to be left
-    alive and stamped by the caller. A process is signalled
-    only on a positive scope match, never on a guess."""
-    def _under(path):
-        if not path:
-            return False
-        if path.endswith(" (deleted)"):
-            path = path[: -len(" (deleted)")]
-        return any(path == d or path.startswith(d + "/") for d in scope_dirs)
-    reaped, left = [], []
-    for proc in procs:
-        pid = proc.get("pid")
-        if pid is None or pid == own_pid:
-            continue
-        scoped = _under(proc.get("cwd")) or any(_under(t) for t in (proc.get("fds") or []))
-        if scoped:
-            reaped.append(pid)
-        elif group_pid is not None and proc.get("pgid") == group_pid:
-            left.append(pid)
-    return sorted(reaped), sorted(left)
-'''
-
-
-def build_launch_stamp(remote_script: str, remote_out: str, job_args: str, run_id: str) -> str:
-    """The launch stamp wrapper's source: run the payload,
-    reap the run's leaked processes (above), then write the
-    exit-code stamp — in that order, so a terminal read of
-    the stamp implies the reap already ran. The wrapper is
-    the one code present at job end for every job form (the
-    payload script itself is the job, shell_job included),
-    which is why the reap lives here and not in a payload
-    harness. The reap is best-effort around the job's own
-    verdict: its failure never changes the exit code, and
-    its outcome is stamped in the job's output (reap.json in
-    the out dir, or the wrapper's sibling <remote_out>.reap.json
-    when the payload never made the dir)."""
-    return (
-        "import json, os, signal, subprocess, sys, time\n"
-        + REAP_SELECT_SOURCE
-        + "def _reap_driver():\n"
-        + f"    scope = [os.path.join(os.getcwd(), 'runs', {run_id!r}), os.path.join(os.getcwd(), {remote_out!r})]\n"
-        + "    procs = []\n"
-        + "    for name in os.listdir('/proc'):\n"
-        + "        if not name.isdigit():\n"
-        + "            continue\n"
-        + "        pid = int(name)\n"
-        + "        cwd = None\n"
-        + "        fds = None\n"
-        + "        pgid = None\n"
-        + "        try:\n"
-        + "            cwd = os.readlink('/proc/%d/cwd' % pid)\n"
-        + "        except OSError:\n"
-        + "            pass\n"
-        + "        try:\n"
-        + "            fds = []\n"
-        + "            for fd in os.listdir('/proc/%d/fd' % pid):\n"
-        + "                try:\n"
-        + "                    fds.append(os.readlink('/proc/%d/fd/%s' % (pid, fd)))\n"
-        + "                except OSError:\n"
-        + "                    pass\n"
-        + "        except OSError:\n"
-        + "            pass\n"
-        + "        try:\n"
-        + "            pgid = os.getpgid(pid)\n"
-        + "        except OSError:\n"
-        + "            pass\n"
-        + "        procs.append({'pid': pid, 'cwd': cwd, 'fds': fds, 'pgid': pgid})\n"
-        + "    try:\n"
-        + "        group = os.getpgrp()\n"
-        + "    except OSError:\n"
-        + "        group = None\n"
-        + "    reaped, left = _reap_select(procs, scope, os.getpid(), group)\n"
-        + "    for pid in reaped:\n"
-        + "        try:\n"
-        + "            os.kill(pid, signal.SIGTERM)\n"
-        + "        except OSError:\n"
-        + "            pass\n"
-        + f"    deadline = time.time() + {REAP_GRACE_S}\n"
-        + "    survivors = [p for p in reaped if os.path.exists('/proc/%d' % p)]\n"
-        + "    while survivors and time.time() < deadline:\n"
-        + "        time.sleep(0.2)\n"
-        + "        survivors = [p for p in reaped if os.path.exists('/proc/%d' % p)]\n"
-        + "    killed = []\n"
-        + "    for pid in survivors:\n"
-        + "        try:\n"
-        + "            os.kill(pid, signal.SIGKILL)\n"
-        + "            killed.append(pid)\n"
-        + "        except OSError:\n"
-        + "            pass\n"
-        + "    stamp = {'reaped': reaped, 'killed': killed, 'unscoped_left': left, 'at': time.time()}\n"
-        + "    try:\n"
-        + f"        out_dir = {remote_out!r}\n"
-        + "        target = os.path.join(out_dir, 'reap.json') if os.path.isdir(out_dir) else out_dir + '.reap.json'\n"
-        + "        with open(target, 'w') as fh:\n"
-        + "            json.dump(stamp, fh)\n"
-        + "    except OSError:\n"
-        + "        pass\n"
-        + f"rc = subprocess.run([sys.executable, {remote_script!r}, '--out', {remote_out!r}{job_args}]).returncode\n"
-        + "try:\n"
-        + "    _reap_driver()\n"
-        + "except Exception:\n"
-        + "    pass\n"
-        + f"open({remote_out + '.exit-code'!r}, 'w').write(str(rc))\n"
-    )
 
 
 def orphan_notes(shape_id: str, shape: dict) -> list[str]:

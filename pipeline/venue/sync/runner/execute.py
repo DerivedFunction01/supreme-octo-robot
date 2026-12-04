@@ -84,8 +84,28 @@ def execute(ctx: dict) -> int:
     use_lease = ctx["use_lease"]
     detached = False
     staged_paths: list[Path] = []
+    # The launch window's heartbeat: before each funnel
+    # call the window makes — its own session create and
+    # seed / launch execs here, and every call inside the
+    # launch helpers it threads through (launch.upload_one
+    # and kin) — the record's launch_window_at restamps and
+    # persists, so the stale-starting clock
+    # (starting_settle._freshest_launcher_stamp, which
+    # reads the stamp as launcher evidence) prices the
+    # window by its last call: a live-but-slow window
+    # refreshes the clock per call, and a dead one ages
+    # from its last call instead of its birth. The stamp
+    # is a plain stamp, not a dict like upload_progress:
+    # it carries no facts beyond aliveness — launch_phase
+    # already names where the window stands — so the clock
+    # reads it on its one plain-key path.
+    def _beat() -> None:
+        rec["launch_window_at"] = now()
+        save_record(rec)
+
     try:
         if not use_lease:
+            _beat()
             new_args = ["new", "-s", session] + lease._session_shape_args(shape)
             r = colab(*new_args, timeout=600)
             if r.returncode != 0 and "already" not in (r.stdout + r.stderr):
@@ -163,7 +183,7 @@ def execute(ctx: dict) -> int:
         # every pre-launch upload below lands inside it, and
         # an upload into a directory that does not exist fails
         # on the far side. One exec, ahead of the uploads.
-        err = ensure_run_dir(session, run_id)
+        err = ensure_run_dir(session, run_id, heartbeat=_beat)
         if err is not None:
             return _fail_prelaunch(rec, err, "run dir")
         # Uploads land in the run's own directory (Step 5),
@@ -176,7 +196,7 @@ def execute(ctx: dict) -> int:
         # dir — and its execs ride the funnel independently,
         # so concurrent launches proceed concurrently.
         script_size = script_src.stat().st_size
-        err = upload_one(session, script_src, remote_script, run_id)
+        err = upload_one(session, script_src, remote_script, run_id, heartbeat=_beat)
         if err is not None:
             return _fail_prelaunch(rec, f"runner script upload: {err}", "runner script upload")
         if script_src in staged_paths:
@@ -205,7 +225,7 @@ def execute(ctx: dict) -> int:
             if not src.is_file():
                 return _fail_prelaunch(rec, f"manifest upload missing locally: {extra}", "manifest upload missing locally")
             src_size = src.stat().st_size
-            err = upload_one(session, src, src.name, run_id, remote_dir=run_upload_dir(run_id))
+            err = upload_one(session, src, src.name, run_id, remote_dir=run_upload_dir(run_id), heartbeat=_beat)
             if err is not None:
                 return _fail_prelaunch(rec, f"manifest upload failed: {extra}: {err}", "manifest upload")
             if src in staged_paths:
@@ -230,11 +250,11 @@ def execute(ctx: dict) -> int:
                 {dest.rsplit("/", 1)[0] for _p, dest in extra_uploads if "/" in dest}
             )
             if subdirs:
-                err = ensure_run_subdirs(session, run_id, subdirs)
+                err = ensure_run_subdirs(session, run_id, subdirs, heartbeat=_beat)
                 if err is not None:
                     return _fail_prelaunch(rec, err, "staged upload subdirs")
             for extra_src, extra_dest in extra_uploads:
-                err = upload_one(session, extra_src, extra_dest, run_id, remote_dir=run_upload_dir(run_id))
+                err = upload_one(session, extra_src, extra_dest, run_id, remote_dir=run_upload_dir(run_id), heartbeat=_beat)
                 if err is not None:
                     return _fail_prelaunch(rec, f"staged upload failed: {extra_dest}: {err}", "staged upload")
                 shipped.append(extra_dest)
@@ -247,7 +267,7 @@ def execute(ctx: dict) -> int:
             # same directory. A seed whose uploads did not
             # land is a failed run, never a job launched
             # against a missing tree.
-            err = upload_seed_files(session, seed_ctx, run_id)
+            err = upload_seed_files(session, seed_ctx, run_id, heartbeat=_beat)
             if err is not None:
                 return _fail_prelaunch(rec, err, "seed uploads")
             _note_upload(seed_ctx["bundle_path"].name)
@@ -258,7 +278,7 @@ def execute(ctx: dict) -> int:
         if branch_ctx is not None:
             # Branch transport: drive the base clone to the declared
             # tip before any launch (launch.drive_branch_window).
-            err = drive_branch_window(session, rec, transport, branch_ctx, run_id)
+            err = drive_branch_window(session, rec, transport, branch_ctx, run_id, heartbeat=_beat)
             if err is not None:
                 return _fail_prelaunch(rec, err, "branch window")
             _note_upload("base_clone.sh")
@@ -286,6 +306,7 @@ def execute(ctx: dict) -> int:
                 f"r = subprocess.run(['python3','{run_upload_dir(run_id)}/apply_bundle_remote.py','{run_upload_dir(run_id)}/{seed_ctx['bundle_path'].name}','{run_upload_dir(run_id)}/{seed_ctx['dest']}','--origin-url','{seed_ctx['clone_url']}'{_ident_args}], capture_output=True, text=True)\n"
                 "print(r.stdout); print(r.stderr[-500:])\n"
             )
+            _beat()
             try:
                 sr = colab("exec", "-s", session, "--timeout", "1800", "-f", str(seed_remote), timeout=1900)
                 seed_out = sr.stdout
@@ -435,6 +456,7 @@ def execute(ctx: dict) -> int:
             fires += 1
             fire_timed_out = False
             launch_error = None  # each fire's outcome stands on its own
+            _beat()
             try:
                 lr = colab("exec", "-s", session, "--timeout", "120", "-f", str(launcher), timeout=launch_timeout)
                 if lr.returncode != 0 or "launched" not in lr.stdout:

@@ -10,7 +10,14 @@ past the record's timeout (wedged), saturated, idle,
 tree-gone, the mixed pair (venue advancing, the wedged job
 still carrying its verdict), and the first sample ever (no
 deltas, no wedged verdicts — a classification issues on two
-samples). The writer pins ride the foundation stub whose
+samples). The pre-launch pins carry the bake-off specimen:
+a record in a pre-launch state with no launch stamps
+verdicts pre-launch whatever its sampled tree reads — the
+sampler's tree for such a run is its standing run
+directory, not a process — and contributes no live tree,
+so the venue never inherits wedged (or a false advancing)
+from a run that never launched; a launched record frozen
+past grace still wedges on the same samples. The writer pins ride the foundation stub whose
 staged_write emulates the unified writer's protocol (stage
 beside, rename over): a failed write leaves the standing
 state file byte-identical.
@@ -138,6 +145,69 @@ def test_frozen_past_record_timeout_is_wedged():
     prev = _sample([_job("run-a", 1000)], at=T_PREV)
     cur = _sample([_job("run-a", 1000)])
     state = classify(prev, cur, {"run-a": _rec(first_seen=SEEN_RECENT, timeout_s=120)})
+    (job,) = state["jobs"]
+    assert job["verdict"] == "wedged"
+    assert state["state"] == "wedged"
+
+
+def test_never_launched_frozen_tree_is_pre_launch():
+    # The bake-off shape: the record stands at starting
+    # with no launch stamps, first seen long past the
+    # grace — the tree's frozen reading is the standing
+    # run directory's, and there is no job to wedge. The
+    # venue, holding no live tree at all, reads idle.
+    prev = _sample([_job("run-a", 1000)], at=T_PREV)
+    cur = _sample([_job("run-a", 1000)])
+    state = classify(prev, cur, {"run-a": _rec(first_seen=SEEN_OLD, state="starting")})
+    (job,) = state["jobs"]
+    assert job["verdict"] == "pre-launch"
+    assert job["cpu_delta_s"] == 0.0
+    assert job["tree_alive"] is True
+    assert state["state"] == "idle"
+
+
+def test_never_launched_advancing_ticks_still_pre_launch():
+    # Whatever the tree reads: ticks grew under the run
+    # directory (the session's own housekeeping writes
+    # there), and the verdict is still the record's fact.
+    # The delta is reported as measured; the venue does
+    # not read advancing on a directory's accounting.
+    prev = _sample([_job("run-a", 1000)], at=T_PREV)
+    cur = _sample([_job("run-a", 1500)])
+    state = classify(prev, cur, {"run-a": _rec(state="claiming")})
+    (job,) = state["jobs"]
+    assert job["verdict"] == "pre-launch"
+    assert job["cpu_delta_s"] == 5.0
+    assert state["state"] == "idle"
+
+
+def test_pre_launch_beside_a_launched_wedged_job():
+    # The mixed pair the specimen actually produced: the
+    # never-launched corpse and a genuinely wedged
+    # launched job on one session. The venue wedges on
+    # the launched job alone; the corpse's verdict is its
+    # own and drives nothing.
+    prev = _sample([_job("run-a", 1000), _job("run-b", 2000, pid=5151)], at=T_PREV)
+    cur = _sample([_job("run-a", 1000), _job("run-b", 2000, pid=5151)])
+    records = {
+        "run-a": _rec(first_seen=SEEN_OLD, state="starting"),
+        "run-b": _rec(caller="other", first_seen=SEEN_OLD, state="running",
+                      launch_at=SEEN_OLD),
+    }
+    state = classify(prev, cur, records)
+    assert state["state"] == "wedged"
+    verdicts = {j["run_id"]: j["verdict"] for j in state["jobs"]}
+    assert verdicts == {"run-a": "pre-launch", "run-b": "wedged"}
+
+
+def test_launched_frozen_past_grace_still_wedges():
+    # The full-record shape of a launched run (state and
+    # launch stamp both carried): frozen past grace, it
+    # wedges exactly as the enrichment-less record does.
+    prev = _sample([_job("run-a", 1000)], at=T_PREV)
+    cur = _sample([_job("run-a", 1000)])
+    rec = _rec(first_seen=SEEN_OLD, state="running", launch_confirmed_at=SEEN_OLD)
+    state = classify(prev, cur, {"run-a": rec})
     (job,) = state["jobs"]
     assert job["verdict"] == "wedged"
     assert state["state"] == "wedged"

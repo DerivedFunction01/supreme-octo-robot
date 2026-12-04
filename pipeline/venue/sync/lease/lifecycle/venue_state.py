@@ -288,6 +288,14 @@ def classify_and_write(repo: Path, sample: dict) -> dict:
             "timeout_s": run_rec.get("timeout_s"),
             "started_at": run_rec.get("started_at"),
             "resumed_at": run_rec.get("resumed_at"),
+            # The launch facts ride the enrichment: the
+            # classifier's pre-launch verdict reads the
+            # record's state and launch stamps, and an
+            # enrichment without them would leave every
+            # job on this leg unprovable either way.
+            "state": run_rec.get("state"),
+            "launch_at": run_rec.get("launch_at"),
+            "launch_confirmed_at": run_rec.get("launch_confirmed_at"),
         }
         if first_seen.get(run_id) is not None:
             enriched["first_seen_at"] = first_seen[run_id]

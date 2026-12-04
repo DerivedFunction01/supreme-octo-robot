@@ -481,14 +481,14 @@ def _load_execute_followup(tmp_path, script, colab=None, launch_over=None):
     records = load_module(f"{PKG2}.records", REPO / "sync" / "runner" / "records.py", register=True)
     launch = {
         "build_launch_stamp": lambda *a: "STAMP",
-        "drive_branch_window": lambda *a: None,
-        "ensure_run_dir": lambda session, run_id: None,
-        "ensure_run_subdirs": lambda session, run_id, subdirs: None,
+        "drive_branch_window": lambda *a, **k: None,
+        "ensure_run_dir": lambda session, run_id, **k: None,
+        "ensure_run_subdirs": lambda session, run_id, subdirs, **k: None,
         "rewrite_upload_args": lambda args, names, run_id: list(args),
         "run_upload_dir": lambda run_id: f"runs/{run_id}",
         "stamp_transport_span": lambda rec: None,
         "upload_one": lambda *a, **k: None,
-        "upload_seed_files": lambda session, seed_ctx, run_id: None,
+        "upload_seed_files": lambda session, seed_ctx, run_id, **k: None,
     }
     launch.update(launch_over or {})
     siblings = {
@@ -581,7 +581,7 @@ def test_execute_run_dir_failure_stamps(tmp_path):
     script.write_bytes(b"payload")
     execute_mod, _records = _load_execute_followup(
         tmp_path, script,
-        launch_over={"ensure_run_dir": lambda session, run_id: "mkdir died: channel reset"})
+        launch_over={"ensure_run_dir": lambda session, run_id, **k: "mkdir died: channel reset"})
     rec = _rec("consume-exec-rundir-20261204T010000Z", state="starting",
                transport={"bytes_moved": 0})
     _plant(tmp_path / "runs", rec)
@@ -598,7 +598,7 @@ def test_execute_seed_upload_failure_stamps(tmp_path):
     script.write_bytes(b"payload")
     execute_mod, _records = _load_execute_followup(
         tmp_path, script,
-        launch_over={"upload_seed_files": lambda session, seed_ctx, run_id: "seed upload died: reset"})
+        launch_over={"upload_seed_files": lambda session, seed_ctx, run_id, **k: "seed upload died: reset"})
     rec = _rec("consume-exec-seed-20261204T010000Z", state="starting",
                transport={"bytes_moved": 0})
     _plant(tmp_path / "runs", rec)
@@ -613,7 +613,7 @@ def test_execute_branch_window_failure_stamps(tmp_path):
     script.write_bytes(b"payload")
     execute_mod, _records = _load_execute_followup(
         tmp_path, script,
-        launch_over={"drive_branch_window": lambda *a: "branch window died: pin unresolved"})
+        launch_over={"drive_branch_window": lambda *a, **k: "branch window died: pin unresolved"})
     rec = _rec("consume-exec-branch-20261204T010000Z", state="starting",
                transport={"bytes_moved": 0})
     _plant(tmp_path / "runs", rec)

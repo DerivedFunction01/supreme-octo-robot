@@ -27,16 +27,24 @@ STALE_STARTING_S = 7200
 
 def _freshest_launcher_stamp(rec: dict, keys: tuple) -> float | None:
     """The freshest parseable launcher-side stamp among
-    keys, plus the launch window's per-file progress stamp
-    (upload_progress, execute's leg) where the record
-    carries one — as an epoch, or None when nothing
-    parses. The stale-starting legs' one clock: only
-    stamps the launcher itself writes count, never the
-    attendance stamps (last_evidence_at / collector_at)
-    or the record file's mtime, which the reconciles'
-    own attendance saves advance — a clock reading those
-    could never age under attention, which is exactly
-    how the local specimen survived 3.5 h attended."""
+    keys, plus the launch window's own stamps where the
+    record carries them — the per-file progress stamp
+    (upload_progress, execute's leg) and the window
+    heartbeat (launch_window_at: execute stamps it before
+    every funnel call the window makes, its own execs and
+    the launch helpers' alike) — as an epoch, or None
+    when nothing parses. The stale-starting legs' one
+    clock: only stamps the launcher itself writes count,
+    never the attendance stamps (last_evidence_at /
+    collector_at) or the record file's mtime, which the
+    reconciles' own attendance saves advance — a clock
+    reading those could never age under attention, which
+    is exactly how the local specimen survived 3.5 h
+    attended. The heartbeat is what prices a window that
+    lands no files for a long stretch — a branch clone, a
+    seed apply, a stalled probe's retries: alive, it
+    refreshes per funnel call; dead, the record ages from
+    its last call, not from its birth."""
     stamps = []
     for key in keys:
         try:
@@ -51,6 +59,11 @@ def _freshest_launcher_stamp(rec: dict, keys: tuple) -> float | None:
                 stamps.append(datetime.fromisoformat(progress["at"]).timestamp())
         except ValueError:
             pass
+    try:
+        if rec.get("launch_window_at"):
+            stamps.append(datetime.fromisoformat(rec["launch_window_at"]).timestamp())
+    except ValueError:
+        pass
     return max(stamps) if stamps else None
 
 
@@ -75,7 +88,9 @@ def _colab_starting_launch_test(rec: dict) -> dict | None:
     specimen: a daemon queued behind the session launch
     lock is healthy in this state with no fresher stamp),
     and a window still landing files keeps its progress
-    stamp fresh and is never settled. Past
+    stamp fresh and is never settled — as a window in a
+    fileless stretch keeps its heartbeat fresh, one stamp
+    per funnel call, and is never settled either. Past
     STALE_STARTING_S on that clock — twice the worst
     legitimate pre-launch hold, one wedged upload call's
     bound plus the phases around it — the record settles

@@ -34,25 +34,75 @@ with no evidence on the record that anything had died.
 launch_lost is the birth face's verdict, and it is pid
 evidence alone, no clock: a starting record whose birth
 form is not the daemonize form, carrying no daemon child
-stamp, no launch_at / launch_confirmed_at, and no
-session stamp — the launch never began — whose birth
-pid is provably dead is lost NOW, at any record age. A
-live birth pid is never lost, at any age either: the
-pre-acquire stretch that killed the specimens is
-legitimately minutes long, and a launcher inside it is
-healthy exactly as long as it lives. The boundaries are
-the neighbouring classes': a record with any launch
-stamp or a session is past this verdict — its truth is
-the reconciles' and the stale-starting clock's; a
+stamp and no launch_at / launch_confirmed_at — the
+launch never began — whose birth pid is provably dead
+is lost NOW, at any record age. A live birth pid is
+never lost, at any age either: the pre-acquire stretch
+that killed the specimens is legitimately minutes long,
+and a launcher inside it is healthy exactly as long as
+it lives.
+
+A session stamp is NOT launch evidence, and this
+verdict does not read it. Session assignment precedes
+the launch on every leg — the Colab acquire stamps it
+before the window opens; the local birth literal
+carries it from the record's first save — so its
+presence says where a launch would land, never that
+one began. The specimen that proved the point
+(2026-12-04, the bake-off fire): the session was warm,
+the kill landed after assignment but inside the
+window's first upload, and the record wore its session
+stamp at "starting" with no launch stamps — under a
+session exclusion it was unreachable here and fell to
+the two-hour clock, while the sampler read the healthy
+session's standing run directory as the run's own
+wedged tree. What excludes a record is a launch stamp,
+not an assignment.
+
+The boundaries are the neighbouring classes': a record
+with any launch stamp is past this verdict — its truth
+is the reconciles' and the stale-starting clock's; a
 daemonize-form record is claims' classes' alone (its
-birth pid is the parent's, dead by design the moment the
-child spawns); a shard set's parent is excluded on its
-shard_run_ids stamp — born at the seam in "starting" but
-not a launch: its claiming process exits at submission
-by design, and the set, not the submitter, drives its
-state; and a pre-change record, carrying no
+birth pid is the parent's, dead by design the moment
+the child spawns), as is any record carrying a daemon
+child stamp. A shard set's parent is excluded on its
+shard_run_ids stamp — born at the seam in "starting"
+but not a launch: its claiming process exits at
+submission by design, and the set, not the submitter,
+drives its state. A pre-change record, carrying no
 birth stamps, never settles here — the time proxy
 remains its only verdict, as before.
+
+One further boundary, on the same principle as the
+daemon child stamp: the birth pid must name the
+record's CURRENT driver, and it does so only for the
+incarnation that claimed the record. A resume re-drive
+(dispatch's and local_resume's, in the same form)
+re-stamps the record "starting" with resumed_at and
+keeps the original birth pid, while the driver becomes
+the resume process — a pid the birth face does not
+carry (a daemonized resume re-stamps daemon_child_pid
+instead, and is excluded on that stamp). A record
+carrying resumed_at is therefore outside this verdict:
+its incarnation's truth is the stale-starting clock's,
+which reads resumed_at as a launcher stamp, and a
+resume that itself dies pre-launch settles there,
+exactly as it did before this verdict existed.
+
+The local legs land inside the same boundary, each on
+its own driver semantics. A local fresh birth's
+claiming process IS its launch driver: the dispatch
+runs its surrogate staging, its prelaunch / transport
+window, and its launch step in-process (local_birth's
+counterpart close names those legs as the dispatch's
+own), so its death mid-window strands the record
+exactly as a Colab foreground death does — the local
+starting settle already concludes launch-lost for that
+shape, on its clock behind an adapter read; the birth
+face concludes it on pid evidence in one collector
+pass. A local daemonized birth adopts the daemonize
+pre-claim and is excluded with its form; a local resume
+carries resumed_at and is excluded with every resume.
 """
 
 import json
@@ -65,18 +115,22 @@ from .records import is_shard_parent, mark_terminal
 def launch_lost(rec: dict) -> bool:
     """True exactly when the record's birth face decides
     it lost: "starting", the launch never began (no
-    launch_at, no launch_confirmed_at, no session stamp),
-    a non-daemonize birth form declared, no daemon child
-    stamp riding the record, and the birth pid provably
-    dead. Any missing stamp is undecidable, never lost —
-    a malformed pid is not a dead one."""
+    launch_at, no launch_confirmed_at — a session stamp
+    is assignment, not a launch, and does not exclude),
+    the claiming incarnation still driving (no
+    resumed_at: a resume keeps the birth pid while
+    another process drives), a non-daemonize birth form
+    declared, no daemon child stamp riding the record,
+    and the birth pid provably dead. Any missing stamp
+    is undecidable, never lost — a malformed pid is not
+    a dead one."""
     if rec.get("state") != "starting":
         return False
     if is_shard_parent(rec):
         return False
     if rec.get("launch_at") or rec.get("launch_confirmed_at"):
         return False
-    if rec.get("session"):
+    if rec.get("resumed_at"):
         return False
     form = rec.get("birth_form")
     if not form or form == "daemonize":

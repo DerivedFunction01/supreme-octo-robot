@@ -25,10 +25,10 @@ file, readable on the record before the next file
 ships; the degraded gate refuses a clustered session
 before any funnel call, waits and proceeds when the
 signal clears or never clustered; (d) the sweep's Colab
-stale-starting settle fires on a frozen starting record
-(phase named) and never on one whose progress stamp or
-launcher stamps are fresh, nor on one with a live
-daemon driver; (e) is the standing suites' own pin —
+stale-starting settle — its pins live in
+test_colab_starting_settle.py, split along the
+section's own seam when the heartbeat pins carried
+this file over the size cap; (e) is the standing suites' own pin —
 the healthy paths are byte-identical, proven by the
 existing transfer/launch/execute tests staying green.
 (f)–(h) the launch exec itself (leg 5, from lane 02's
@@ -39,6 +39,17 @@ never re-fired blind — a fresh footprint read decides;
 landed, the launch confirms with no second exec;
 absent, exactly one re-fire inside the launch wall
 budget; still absent, the named channel-stall failure.
+(i) the window heartbeat: execute stamps the record's
+launch_window_at before every funnel call the window
+makes (its own execs, and — threaded as the helpers'
+heartbeat — every call inside upload_one and kin), so
+the stale-starting clock prices a live-but-slow window
+by its last call and a dead one ages from it; the pins
+here watch the beat land ahead of each funnel call at
+the launch seam and on the record at each file's ship
+moment in execute's window — the settle-side pins
+(fresh / aged heartbeats deciding the sweep) ride
+test_colab_starting_settle.py with leg (d).
 """
 
 import hashlib
@@ -224,6 +235,29 @@ def test_degraded_single_failure_leg_proceeds(tmp_path):
     assert colab.upload_calls == 1 and colab.exec_calls == 1
 
 
+def test_upload_one_beats_before_each_funnel_call(tmp_path):
+    """The window heartbeat at the launch seam: a beat
+    lands immediately before the plain upload and again
+    before the verify-probe exec — the two funnel calls
+    of a plain verified upload — so the record's
+    launch_window_at names the window's last call, never
+    an older phase's stamp. The kill specimen landed
+    inside the probe exec; the beat ahead of it is the
+    stamp that prices that window's age."""
+    events = []
+    colab = ScriptedColab([("size", SIZE)])
+    scripted = colab.__call__
+
+    def recording(*argv, timeout=None):
+        events.append(argv[0])
+        return scripted(*argv, timeout=timeout)
+
+    launch, _journal = load_launch(tmp_path, recording)
+    beat = lambda: events.append("beat")  # noqa: E731
+    assert launch.upload_one("sess", make_src(tmp_path), DEST, "tag", heartbeat=beat) is None
+    assert events == ["beat", "upload", "beat", "exec"]
+
+
 # --- (b): chunked_upload's one budget ---------------------------------
 
 
@@ -349,7 +383,13 @@ def load_execute(repo_root: Path, calls: list):
     def save_record(rec):
         saves.append(json.loads(json.dumps(rec)))
 
-    def upload_one(session, src, dest_name, tag, remote_dir=None):
+    def upload_one(session, src, dest_name, tag, remote_dir=None, heartbeat=None):
+        # The window's discipline, mirrored: the beat
+        # lands before the file's funnel calls, so the
+        # record as held at ship time already carries this
+        # file's heartbeat.
+        if heartbeat is not None:
+            heartbeat()
         # The record as the window holds it at the moment
         # this file ships — the observable for the stamp
         # the PREVIOUS file landed.
@@ -360,14 +400,14 @@ def load_execute(repo_root: Path, calls: list):
     for leaf, attrs in (
         ("launch", {
             "build_launch_stamp": lambda remote_script, remote_out, job_args, run_id: "STAMP",
-            "drive_branch_window": lambda *a: None,
-            "ensure_run_dir": lambda session, run_id: None,
-            "ensure_run_subdirs": lambda session, run_id, subdirs: None,
+            "drive_branch_window": lambda *a, **k: None,
+            "ensure_run_dir": lambda session, run_id, **k: None,
+            "ensure_run_subdirs": lambda session, run_id, subdirs, **k: None,
             "rewrite_upload_args": lambda args, names, run_id: list(args),
             "run_upload_dir": lambda run_id: f"runs/{run_id}",
             "stamp_transport_span": lambda rec: None,
             "upload_one": upload_one,
-            "upload_seed_files": lambda session, seed_ctx, run_id: None,
+            "upload_seed_files": lambda session, seed_ctx, run_id, **k: None,
         }),
         ("pull", {"finalize_run": lambda *a, **k: (0, {"state": "complete"}), "pull_outputs": lambda *a: None}),
         ("reader", {
@@ -435,6 +475,40 @@ def test_window_stamps_progress_per_landed_file(tmp_path, capsys):
     assert final["bytes_moved"] == len(b"script-bytes") + 10 + 20
 
 
+def test_window_heartbeat_stamps_before_each_upload(tmp_path, capsys):
+    """The heartbeat on execute's side of the seam: the
+    beat is threaded into every upload the window makes,
+    so at each file's ship moment the record already
+    carries launch_window_at — stamped by that file's
+    own beat, ahead of its funnel calls — and the final
+    record keeps the stamp. A reader of the record alone
+    prices the window's age from its last call."""
+    repo_root = tmp_path / "repo"
+    (repo_root / "var").mkdir(parents=True)
+    job_dir = tmp_path / "job"
+    job_dir.mkdir(parents=True)
+    (job_dir / "payload.py").write_bytes(b"script-bytes")
+    (job_dir / "a.bin").write_bytes(b"a" * 10)
+    run_id = "uwc-job-20261202T000100Z"
+    job = {"script": "payload.py", "manifest_dir": str(job_dir),
+           "uploads": ["a.bin"], "outputs": [], "args": [], "timeout_s": 60}
+    rec = {"run_id": run_id, "job": "uwc-job", "state": "starting",
+           "transport": {"kind": "bundle", "bytes_moved": 0}, "caller": "test-caller"}
+    ctx = {"job_name": "uwc-job", "job": job, "run_id": run_id, "rec": rec,
+           "session": SESSION, "shape": {}, "seed_ctx": None, "branch_ctx": None,
+           "transport": {"kind": "bundle"}, "usage_before": "", "extra_args": [],
+           "detach_flag": True, "use_lease": True}
+    calls = []
+    execute_mod, saves, current = load_execute(repo_root, calls)
+    current[0] = rec
+    assert execute_mod.execute(ctx) == 0
+    capsys.readouterr()
+    assert calls, "the window shipped at least the runner script"
+    for call in calls:
+        assert call["rec"]["launch_window_at"] == STARTED
+    assert saves[-1]["launch_window_at"] == STARTED
+
+
 # --- (f)-(h): the launch exec's timeout discipline --------------------
 
 
@@ -466,14 +540,14 @@ def load_execute_launch(repo_root: Path, exec_outcomes: list, reader_states: lis
     for leaf, attrs in (
         ("launch", {
             "build_launch_stamp": lambda remote_script, remote_out, job_args, run_id: "STAMP",
-            "drive_branch_window": lambda *a: None,
-            "ensure_run_dir": lambda session, run_id: None,
-            "ensure_run_subdirs": lambda session, run_id, subdirs: None,
+            "drive_branch_window": lambda *a, **k: None,
+            "ensure_run_dir": lambda session, run_id, **k: None,
+            "ensure_run_subdirs": lambda session, run_id, subdirs, **k: None,
             "rewrite_upload_args": lambda args, names, run_id: list(args),
             "run_upload_dir": lambda run_id: f"runs/{run_id}",
             "stamp_transport_span": lambda rec: None,
-            "upload_one": lambda session, src, dest_name, tag, remote_dir=None: None,
-            "upload_seed_files": lambda session, seed_ctx, run_id: None,
+            "upload_one": lambda session, src, dest_name, tag, remote_dir=None, **k: None,
+            "upload_seed_files": lambda session, seed_ctx, run_id, **k: None,
         }),
         ("pull", {"finalize_run": lambda *a, **k: (0, {"state": "complete"}), "pull_outputs": lambda *a: None}),
         ("reader", {
@@ -579,141 +653,3 @@ def test_launch_timeout_with_budget_spent_never_refires(tmp_path, capsys, monkey
     assert rec["state"] == "failed" and rec["error"].startswith("channel stall:")
 
 
-# --- (d): the Colab stale-starting settle -----------------------------
-
-
-class _SweepLeaseFoundation:
-    ABSENT_CONFIRM_S = 900
-
-    def clear_absent_stamp(self, repo, session):
-        pass
-
-    def absent_since(self, repo, session):
-        return None
-
-    def stamp_absent(self, repo, session, since, at):
-        pass
-
-
-class _SweepLease:
-    foundation = _SweepLeaseFoundation()
-
-    def __init__(self, live):
-        self._live = live
-
-    def live_sessions(self, colab, repo):
-        return [{"session": s} for s in self._live]
-
-
-def load_sweep(runs: Path, var: Path, live: set):
-    os.environ["VENUE_RUNNER_VAR"] = str(var)
-    _evict_package("runner_uwc_sweep_unit")
-    package = types.ModuleType("runner_uwc_sweep_unit")
-    package.__path__ = [str(REPO / "sync" / "runner")]
-    sys.modules["runner_uwc_sweep_unit"] = package
-    foundation = types.ModuleType("runner_uwc_sweep_unit.foundation")
-    foundation.REPO = REPO
-    foundation.RUNS = runs
-    foundation.VENUE = "test-venue"
-    foundation.now = lambda: STARTED
-    foundation.staged_write = lambda path, data: Path(path).write_bytes(data)
-    foundation.epoch = lambda v: datetime.fromisoformat(str(v)).timestamp() if v else None
-
-    def _json_object_from_output(stdout):
-        data, _end = json.JSONDecoder().raw_decode(stdout[stdout.index("{"):])
-        if not isinstance(data, dict):
-            raise ValueError("CLI output's first JSON value is not an object")
-        return data
-
-    foundation.json_object_from_output = _json_object_from_output
-    foundation.colab = None
-    foundation.lease = _SweepLease(live)
-    sys.modules["runner_uwc_sweep_unit.foundation"] = foundation
-    load_module("runner_uwc_sweep_unit.records", REPO / "sync" / "runner" / "records.py", register=True)
-    load_module("runner_uwc_sweep_unit.claims", REPO / "sync" / "runner" / "claims.py", register=True)
-    load_module("runner_uwc_sweep_unit.reader", REPO / "sync" / "runner" / "reader.py", register=True)
-    return load_module("runner_uwc_sweep_unit.sweep", REPO / "sync" / "runner" / "sweep.py", register=True)
-
-
-def _plant(runs: Path, rec: dict) -> None:
-    runs.mkdir(parents=True, exist_ok=True)
-    (runs / f"{rec['run_id']}.json").write_text(json.dumps(rec))
-
-
-def _read(runs: Path, run_id: str) -> dict:
-    return json.loads((runs / f"{run_id}.json").read_text())
-
-
-def _iso_ago(**kw) -> str:
-    return (datetime.now(timezone.utc) - timedelta(**kw)).isoformat()
-
-
-def _starting_rec(run_id: str, **over) -> dict:
-    rec = {"run_id": run_id, "job": "job", "state": "starting",
-           "session": "live-session", "started_at": _iso_ago(hours=3),
-           "launch_phase": "uploading", "timeout_s": 18000, "caller": "specimen"}
-    rec.update(over)
-    return rec
-
-
-def test_frozen_colab_starting_settles_with_phase_named(tmp_path):
-    """The wedge specimen: started three hours ago, frozen
-    in the uploading phase, attendance stamps fresh (the
-    record has been attended the whole time — the clock
-    reads launcher stamps alone). The settle fires:
-    failed, launch-lost, the frozen phase named."""
-    runs, var = tmp_path / "runs", tmp_path / "var"
-    sweep = load_sweep(runs, var, {"live-session"})
-    rid = "job-20261202T090000Z"
-    fresh = datetime.now(timezone.utc).isoformat()
-    _plant(runs, _starting_rec(rid, last_evidence_at=fresh, collector_at=fresh))
-    findings, live_ok = sweep.orphan_sweep()
-    assert live_ok
-    after = _read(runs, rid)
-    assert after["state"] == "failed" and after["launch_lost"] is True
-    assert "frozen in launch phase 'uploading'" in after["error"]
-    assert "freshest launcher stamp" in after["error"]
-    assert any(f["run_id"] == rid for f in findings)
-
-
-def test_moving_progress_stamp_never_settles(tmp_path):
-    """A window still landing files: the start is ancient
-    but the per-file progress stamp is fresh — the record
-    stands at starting, untouched."""
-    runs, var = tmp_path / "runs", tmp_path / "var"
-    sweep = load_sweep(runs, var, {"live-session"})
-    rid = "job-20261202T090100Z"
-    now_iso = datetime.now(timezone.utc).isoformat()
-    _plant(runs, _starting_rec(
-        rid, upload_progress={"file": "seed.tar", "bytes_moved": 123, "at": now_iso}))
-    findings, _ = sweep.orphan_sweep()
-    after = _read(runs, rid)
-    assert after["state"] == "starting" and "launch_lost" not in after
-    assert not any(f["run_id"] == rid for f in findings)
-
-
-def test_fresh_launcher_stamp_never_settles(tmp_path):
-    """A resumed window: the resume stamp is fresh, so the
-    current incarnation is young whatever the birth says."""
-    runs, var = tmp_path / "runs", tmp_path / "var"
-    sweep = load_sweep(runs, var, {"live-session"})
-    rid = "job-20261202T090200Z"
-    _plant(runs, _starting_rec(rid, resumed_at=datetime.now(timezone.utc).isoformat()))
-    findings, _ = sweep.orphan_sweep()
-    after = _read(runs, rid)
-    assert after["state"] == "starting" and "launch_lost" not in after
-    assert not any(f["run_id"] == rid for f in findings)
-
-
-def test_live_daemon_driver_never_settles(tmp_path):
-    """Ancient stamps, but the daemon driver is alive —
-    a daemon queued behind the session launch lock is
-    healthy in this state at any age."""
-    runs, var = tmp_path / "runs", tmp_path / "var"
-    sweep = load_sweep(runs, var, {"live-session"})
-    rid = "job-20261202T090300Z"
-    _plant(runs, _starting_rec(rid, daemon_child_pid=os.getpid()))
-    findings, _ = sweep.orphan_sweep()
-    after = _read(runs, rid)
-    assert after["state"] == "starting" and "launch_lost" not in after
-    assert not any(f["run_id"] == rid for f in findings)
