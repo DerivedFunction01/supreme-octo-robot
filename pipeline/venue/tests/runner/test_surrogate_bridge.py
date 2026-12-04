@@ -38,6 +38,30 @@ def load_bridge():
     )
 
 
+# The fictional broker profile the registry resolution
+# returns in these tests (broker_profile is patched to
+# it): every endpoint fact the bridge consumes — socket,
+# proxy host and port, CA bundle, socket variable — is
+# this row's data, never a constant in the bridge.
+TEST_BROKER = {
+    "id": "test-broker",
+    "mode": "unix-socket-proxy",
+    "authd_socket_vm": "/run/example/authd.sock",
+    "egress_proxy_host": "egress-proxy.invalid",
+    "egress_proxy_port": 3130,
+    "ca_bundle_vm": "/run/example/ca.pem",
+    "socket_env_var": "TEST_AUTHD_SOCK",
+}
+
+
+def _patch_broker(bridge, monkeypatch, profile=TEST_BROKER):
+    monkeypatch.setattr(
+        bridge, "broker_profile",
+        lambda broker_id, store_path=None:
+            profile if broker_id == profile["id"] else None,
+    )
+
+
 def test_surrogate_declaration_validates_against_the_allowlist():
     shape = load_shape()
     assert shape.manifest_shape_error({"surrogate": {"credential": "llm-provider"}}) is None
@@ -69,8 +93,9 @@ def _write_registrations(repo, registrations):
     (config / "surrogate-credentials.json").write_text(json.dumps(registrations) + "\n")
 
 
-def test_credential_registration_resolves_from_the_untracked_config(tmp_path):
+def test_credential_registration_resolves_from_the_untracked_config(tmp_path, monkeypatch):
     bridge = load_bridge()
+    _patch_broker(bridge, monkeypatch)
     repo = tmp_path / "venue"
     # No config standing: no registration, for any key.
     assert bridge.credential_registration(repo, "llm-provider") is None
@@ -79,19 +104,34 @@ def test_credential_registration_resolves_from_the_untracked_config(tmp_path):
         "llm-provider": {
             "name": "custom.test-provider",
             "probe_url": "https://example.invalid/api/v1/models",
+            "broker": "test-broker",
         },
         "bare-key": "custom.bare-provider",
+        "brokerless-key": {"name": "custom.brokerless-provider"},
+        "ghost-broker-key": {
+            "name": "custom.ghost-provider",
+            "broker": "unregistered-broker",
+        },
     })
+    # The registration resolves its declared broker
+    # through the registry: the profile's mode and socket
+    # variable ride the registration the staging stages.
     assert bridge.credential_registration(repo, "llm-provider") == {
         "name": "custom.test-provider",
         "probe_url": "https://example.invalid/api/v1/models",
+        "broker": "test-broker",
+        "mode": "unix-socket-proxy",
+        "socket_env_var": "TEST_AUTHD_SOCK",
     }
     assert bridge.registered_name(repo, "llm-provider") == "custom.test-provider"
-    # A bare-string entry is the registered name alone.
-    assert bridge.credential_registration(repo, "bare-key") == {
-        "name": "custom.bare-provider",
-        "probe_url": None,
-    }
+    # Fail-closed on the broker leg: a bare-string entry
+    # declares no broker, a dict entry without one names
+    # none, and an unregistered broker id resolves to
+    # nothing — no built-in profile stands behind any of
+    # them.
+    assert bridge.credential_registration(repo, "bare-key") is None
+    assert bridge.credential_registration(repo, "brokerless-key") is None
+    assert bridge.credential_registration(repo, "ghost-broker-key") is None
     # A key the config does not name resolves to nothing.
     assert bridge.credential_registration(repo, "unmapped-key") is None
     assert bridge.registered_name(repo, "unmapped-key") is None
@@ -133,11 +173,13 @@ def test_stage_bridge_verifies_the_registered_name_and_stages_the_registration(
     the job itself."""
     bridge = load_bridge()
     staging = load_staging()
+    _patch_broker(bridge, monkeypatch)
     repo = tmp_path / "venue"
     _write_registrations(repo, {
         "llm-provider": {
             "name": "custom.test-provider",
             "probe_url": "https://example.invalid/api/v1/models",
+            "broker": "test-broker",
         },
     })
     ca = tmp_path / "ca-bundle.pem"
@@ -178,16 +220,22 @@ def test_stage_bridge_verifies_the_registered_name_and_stages_the_registration(
     staged = dict(uploads)
     assert staged[bridge.CA_NAME] == b"ca-bytes"
     registration = json.loads(staged[bridge.REGISTRATION_NAME])
+    # The staged registration carries the broker
+    # resolution — id, mode, and the socket variable the
+    # job reads its socket path through.
     assert registration == {
         "name": "custom.test-provider",
         "probe_url": "https://example.invalid/api/v1/models",
+        "broker": "test-broker",
+        "mode": "unix-socket-proxy",
+        "socket_env_var": "TEST_AUTHD_SOCK",
     }
 
 
 def test_proxy_url_retargets_and_preserves_userinfo():
     bridge = load_bridge()
     url = bridge.proxy_url(
-        13207, environ={"HTTPS_PROXY": "http://user:pass@hatch-egress-proxy:3128"}
+        13207, environ={"HTTPS_PROXY": "http://user:pass@egress-proxy.invalid:3128"}
     )
     assert url == "http://user:pass@127.0.0.1:13207"
     # No source at all: no URL, and the adapter stamps no
@@ -198,7 +246,7 @@ def test_proxy_url_retargets_and_preserves_userinfo():
 def test_proxy_url_reads_pin_files(tmp_path):
     bridge = load_bridge()
     pin = tmp_path / ".local-fwd.env"
-    pin.write_text("HTTPS_PROXY=http://u2:p2@hatch-egress-proxy:3130\n")
+    pin.write_text("HTTPS_PROXY=http://u2:p2@egress-proxy.invalid:3130\n")
     url = bridge.proxy_url(13201, environ={}, pin_files=[pin])
     assert url == "http://u2:p2@127.0.0.1:13201"
 
@@ -278,7 +326,7 @@ def test_start_bridge_skips_a_port_held_venue_side(tmp_path, monkeypatch):
     out = bridge.start_bridge(
         repo, {"user": "agent"}, "run-x", 600,
         lambda repo_, target: ["ssh", "agent@127.0.0.1"],
-        ssh_run=ssh_run,
+        ssh_run=ssh_run, broker=TEST_BROKER,
     )
     assert "error" not in out, out
     first = bridge.PORT_BASE
@@ -315,6 +363,7 @@ def test_start_bridge_retries_the_next_port_when_the_bind_dies(tmp_path, monkeyp
         repo, {"user": "agent"}, "run-x", 600,
         lambda repo_, target: ["ssh", "agent@127.0.0.1"],
         ssh_run=_venue_ssh_run(str(tmp_path / "venue-home")),
+        broker=TEST_BROKER,
     )
     assert "error" not in out, out
     assert len(spawned) == 2
@@ -334,7 +383,7 @@ def test_start_bridge_refuses_without_a_venue_channel(tmp_path):
     out = bridge.start_bridge(
         tmp_path / "venue", {"user": "agent"}, "run-x", 600,
         lambda repo_, target: ["ssh", "agent@127.0.0.1"],
-        ssh_run=None,
+        ssh_run=None, broker=TEST_BROKER,
     )
     assert "home does not resolve" in out["error"], out
 
@@ -362,10 +411,21 @@ def test_start_bridge_socket_path_is_the_venues_home(tmp_path, monkeypatch):
     out = bridge.start_bridge(
         repo, {"user": "agent"}, "run-x", 600,
         lambda repo_, target: ["ssh", "agent@127.0.0.1"],
-        ssh_run=_venue_ssh_run(home),
+        ssh_run=_venue_ssh_run(home), broker=TEST_BROKER,
     )
     assert "error" not in out, out
-    assert f"{home}/runs/run-x/{bridge.SOCKET_NAME}:" in " ".join(spawned["argv"])
+    joined = " ".join(spawned["argv"])
+    # Both forwards name the broker profile's endpoints:
+    # the socket forward targets its registered authd
+    # socket, and the TCP forward its registered egress
+    # proxy host and port.
+    assert f"{home}/runs/run-x/{bridge.SOCKET_NAME}:{TEST_BROKER['authd_socket_vm']}" in joined
+    assert f"127.0.0.1:{out['port']}:egress-proxy.invalid:3130" in joined
+    # The stamp carries the broker resolution for the
+    # adapter's launch environment.
+    assert out["broker"] == "test-broker"
+    assert out["mode"] == "unix-socket-proxy"
+    assert out["socket_env_var"] == "TEST_AUTHD_SOCK"
 
 
 def test_start_bridge_names_the_bind_when_every_candidate_dies(tmp_path, monkeypatch):
@@ -383,5 +443,81 @@ def test_start_bridge_names_the_bind_when_every_candidate_dies(tmp_path, monkeyp
         repo, {"user": "agent"}, "run-x", 600,
         lambda repo_, target: ["ssh", "agent@127.0.0.1"],
         ssh_run=_venue_ssh_run(str(tmp_path / "venue-home")),
+        broker=TEST_BROKER,
     )
     assert "exited at bind" in out["error"], out
+
+
+def test_start_bridge_refuses_without_a_resolved_broker(tmp_path, monkeypatch):
+    """Fail-closed: with no broker argument and no
+    staging resolution remembered, the start refuses —
+    there is no built-in profile to fall back to."""
+    bridge = load_bridge()
+    monkeypatch.setattr(bridge, "_resolved_broker", None)
+    out = bridge.start_bridge(
+        tmp_path / "venue", {"user": "agent"}, "run-x", 600,
+        lambda repo_, target: ["ssh", "agent@127.0.0.1"],
+        ssh_run=_venue_ssh_run(str(tmp_path / "venue-home")),
+    )
+    assert "no broker profile is resolved" in out["error"], out
+
+
+def test_start_bridge_direct_mode_starts_nothing(tmp_path, monkeypatch):
+    """A direct broker declares no socket proxy: the
+    start spawns no bridge, claims no port, and stamps
+    the mode alone — the job launches unbridged by the
+    registration's own declaration, and there is no
+    bridged socket for the verify drive to refuse on."""
+    bridge = load_bridge()
+    monkeypatch.setattr(
+        bridge.subprocess, "Popen",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            AssertionError("a direct broker spawns no bridge")),
+    )
+    direct = {"id": "direct-broker", "mode": "direct"}
+    out = bridge.start_bridge(
+        tmp_path / "venue", {"user": "agent"}, "run-x", 600,
+        lambda repo_, target: ["ssh", "agent@127.0.0.1"],
+        ssh_run=None, broker=direct,
+    )
+    assert out == {"broker": "direct-broker", "mode": "direct",
+                   "socket_env_var": None, "socket": None}, out
+    monkeypatch.setattr(bridge, "_resolved_broker", direct)
+    assert bridge.verify_bridge(
+        tmp_path / "venue", {}, "run-x", "custom.test-provider", None) is None
+
+
+def test_start_bridge_env_passthru_stamps_the_variable(tmp_path, monkeypatch):
+    """An env-passthru broker starts no forwards: its
+    socket rides the dispatch environment under its
+    registered variable, the stamp names that variable
+    for the adapter to pass through, and a dispatch
+    environment that does not carry the variable
+    refuses the start."""
+    bridge = load_bridge()
+    monkeypatch.setattr(
+        bridge.subprocess, "Popen",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            AssertionError("an env-passthru broker spawns no bridge")),
+    )
+    passthru = {"id": "env-broker", "mode": "env-passthru",
+                "socket_env_var": "TEST_AUTHD_SOCK"}
+    monkeypatch.delenv("TEST_AUTHD_SOCK", raising=False)
+    out = bridge.start_bridge(
+        tmp_path / "venue", {"user": "agent"}, "run-x", 600,
+        lambda repo_, target: ["ssh", "agent@127.0.0.1"],
+        ssh_run=None, broker=passthru,
+    )
+    assert "does not carry" in out["error"], out
+    monkeypatch.setenv("TEST_AUTHD_SOCK", "/run/example/authd.sock")
+    out = bridge.start_bridge(
+        tmp_path / "venue", {"user": "agent"}, "run-x", 600,
+        lambda repo_, target: ["ssh", "agent@127.0.0.1"],
+        ssh_run=None, broker=passthru,
+    )
+    assert out == {"broker": "env-broker", "mode": "env-passthru",
+                   "socket_env_var": "TEST_AUTHD_SOCK",
+                   "socket": None}, out
+    # The adapter's passthru read: the dispatch
+    # environment's value under the registered variable.
+    assert bridge.passthru_socket_value(out) == "/run/example/authd.sock"

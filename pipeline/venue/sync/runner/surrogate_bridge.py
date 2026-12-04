@@ -22,12 +22,30 @@ Colab session, 2026-11-30) — so a manifest that declares
   upload by the dispatch (the proxy terminates TLS, so
   the job's clients must trust its CA);
 - the launch environment stamped by the local adapter
-  from the record's surrogate block: JARVIS_AUTHD_SOCK,
-  HTTPS_PROXY / https_proxy retargeted at the bridged
-  port (the proxy's own credential rides the URL's
-  userinfo, read from the dispatch process's environment
-  or the venue pin files — it is never written to the
-  record), and the CA variables at the staged bundle.
+  from the record's surrogate block: the broker's
+  registered socket environment variable (its name is
+  the broker profile's `socket_env_var`, never a
+  constant in tracked code), HTTPS_PROXY / https_proxy
+  retargeted at the bridged port (the proxy's own
+  credential rides the URL's userinfo, read from the
+  dispatch process's environment or the venue pin files
+  — it is never written to the record), and the CA
+  variables at the staged bundle.
+
+The bridge's endpoint facts — the VM-side authd socket,
+the egress proxy host and port, the CA bundle path, and
+the socket environment variable's name — are not
+constants in this module: they are the broker profile
+the credential's registration declares, resolved
+fail-closed from the pipeline registry's `brokers`
+section (contract 01; pipeline/registry/bindings.py
+`broker_for`) in the untracked live store. A broker
+whose mode is `env-passthru` carries its socket in the
+dispatch environment under its registered variable and
+needs no forwards; a `direct` broker needs no bridge at
+all. An unregistered broker id, or a registration that
+declares none, refuses at staging — there is no built-in
+profile to fall back to.
 
 The bridge's lifetime is the run's: it starts after the
 record's claim and before the launch, its pid rides the
@@ -51,6 +69,7 @@ itself reads the same name and probe target. A key with
 no configured registration refuses at staging.
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -58,10 +77,6 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-AUTHD_SOCKET_VM = "/run/hatch/auth/authd.sock"
-EGRESS_PROXY_HOST = "hatch-egress-proxy"
-EGRESS_PROXY_PORT = 3128
-CA_BUNDLE_VM = Path("/run/hatch/egress-tls/ca-bundle.pem")
 CA_NAME = "ca-bundle.pem"
 SOCKET_NAME = ".authd.sock"
 PORT_BASE = 13200
@@ -69,6 +84,99 @@ PORT_SLOTS = 100
 EXPIRE_MARGIN_S = 1800
 CREDENTIALS_CONFIG_NAME = "surrogate-credentials.json"
 REGISTRATION_NAME = "surrogate-registration.json"
+
+# -- broker profile resolution (contract 01) ------------------------
+# The bridge's endpoint facts live in the pipeline
+# registry's brokers section, in the untracked live store
+# beside this package (pipeline/registry/var/registry.json,
+# derived from this module's own location: runner -> sync
+# -> venue -> pipeline). The bindings module is loaded by
+# path — the venue's standing load form — and the store is
+# read with the registry's own fail-closed discipline: a
+# missing or malformed store, or an unregistered id,
+# resolves to no profile, and the bridge refuses.
+
+_PIPELINE_ROOT = Path(__file__).resolve().parents[3]
+_REGISTRY_STORE = _PIPELINE_ROOT / "registry" / "var" / "registry.json"
+_BINDINGS_PATH = _PIPELINE_ROOT / "registry" / "bindings.py"
+
+
+def _load_bindings():
+    spec = importlib.util.spec_from_file_location(
+        "pipeline_registry_bindings", _BINDINGS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _BrokerView:
+    """The one registry surface broker_for reads: the
+    brokers rows of the live store, or none when the
+    store does not stand or does not parse."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def brokers(self):
+        return self._rows
+
+
+def broker_profile(broker_id, store_path=None) -> "dict | None":
+    """The registered broker profile an id names, or None
+    — an unregistered broker means the bridge does not
+    run, never that it falls back to a built-in profile."""
+    try:
+        data = json.loads(Path(store_path or _REGISTRY_STORE).read_text())
+        rows = data.get("brokers")
+    except (OSError, ValueError, AttributeError):
+        rows = None
+    if not isinstance(rows, list):
+        return None
+    return _load_bindings().broker_for(_BrokerView(rows), broker_id)
+
+
+# The broker profile the staging resolved for this
+# dispatch, remembered for the module's other readers:
+# the CA-bundle path the staging checks and stages
+# (exposed as CA_BUNDLE_VM below) and the bridge start's
+# default profile. One bridge stands per dispatch, so
+# the resolution is per-process state, set exactly once
+# by credential_registration before anything starts.
+_resolved_broker: "dict | None" = None
+
+
+def __getattr__(name):
+    # CA_BUNDLE_VM is the resolved broker's ca_bundle_vm,
+    # never a tracked constant: before a broker resolves
+    # (or when its profile carries no bundle) it reads as
+    # a path that does not stand, so the staging's
+    # existence check refuses cleanly.
+    if name == "CA_BUNDLE_VM":
+        if _resolved_broker and _resolved_broker.get("ca_bundle_vm"):
+            return Path(_resolved_broker["ca_bundle_vm"])
+        return Path("/nonexistent/surrogate-ca-bundle.pem")
+    raise AttributeError(name)
+
+
+def ca_bundle_path(broker: dict) -> "Path | None":
+    """The VM-side egress CA bundle a broker profile
+    names, or None when the profile carries none."""
+    raw = broker.get("ca_bundle_vm")
+    return Path(raw) if isinstance(raw, str) and raw else None
+
+
+def passthru_socket_value(broker_or_stamp, environ=None) -> "str | None":
+    """An env-passthru broker's socket value: the dispatch
+    environment's entry under the profile's registered
+    socket variable, passed through to the launch
+    environment unchanged. None when the variable is
+    unregistered or unset — the adapter stamps nothing."""
+    environ = os.environ if environ is None else environ
+    var = broker_or_stamp.get("socket_env_var")
+    if not isinstance(var, str) or not var:
+        return None
+    value = environ.get(var)
+    return value if isinstance(value, str) and value else None
 
 
 def credential_registration(repo: Path, key: str) -> "dict | None":
@@ -78,11 +186,21 @@ def credential_registration(repo: Path, key: str) -> "dict | None":
     from the tracked example of the same name):
     {"name": the registered wire name the authd answers
     to, "probe_url": the credential's probe target, or
-    None when the registration carries none}. A
-    bare-string entry is the name alone. None when the
-    config does not stand, does not parse, or names no
-    such key — the staging refuses, as it refuses an
-    unlisted credential."""
+    None when the registration carries none, "broker":
+    the id of the broker profile the bridge resolves for
+    this credential, "mode": that profile's mode,
+    "socket_env_var": that profile's socket environment
+    variable, or None when the profile carries none}.
+    The broker id is the manifest chain's declaration:
+    the manifest names the credential key, and the key's
+    registration names the broker — the profile itself
+    (socket, proxy, CA bundle) is registry data, resolved
+    here through broker_profile. A registration naming
+    no broker, or a broker the registry does not carry,
+    resolves to None — fail-closed, as a registration
+    that does not stand at all. A bare-string entry is
+    the name alone and so declares no broker: None."""
+    global _resolved_broker
     try:
         raw = json.loads((repo / "config" / CREDENTIALS_CONFIG_NAME).read_text())
     except (OSError, json.JSONDecodeError):
@@ -90,15 +208,24 @@ def credential_registration(repo: Path, key: str) -> "dict | None":
     if not isinstance(raw, dict):
         return None
     entry = raw.get(key)
-    if isinstance(entry, str) and entry:
-        return {"name": entry, "probe_url": None}
-    if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]:
-        probe = entry.get("probe_url")
-        return {
-            "name": entry["name"],
-            "probe_url": probe if isinstance(probe, str) and probe else None,
-        }
-    return None
+    if not isinstance(entry, dict) \
+            or not isinstance(entry.get("name"), str) or not entry["name"]:
+        return None
+    broker_id = entry.get("broker")
+    if not isinstance(broker_id, str) or not broker_id:
+        return None
+    profile = broker_profile(broker_id)
+    if profile is None:
+        return None
+    _resolved_broker = profile
+    probe = entry.get("probe_url")
+    return {
+        "name": entry["name"],
+        "probe_url": probe if isinstance(probe, str) and probe else None,
+        "broker": broker_id,
+        "mode": profile.get("mode"),
+        "socket_env_var": profile.get("socket_env_var"),
+    }
 
 
 def registered_name(repo: Path, key: str) -> "str | None":
@@ -265,20 +392,50 @@ def _remote_sock(run_id: str, ssh_run) -> "str | None":
     return f"{home}/runs/{run_id}/{SOCKET_NAME}"
 
 
-def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args, ssh_run=None) -> dict:
+def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args, ssh_run=None, broker: dict = None) -> dict:
     """Start the run's bridge and verify it venue-side.
-    Returns {"port", "bridge_pid", "socket"} on success or
-    {"error": ...} — the caller refuses the dispatch on an
-    error, having launched nothing. ssh_args is the venue
-    channel's argv builder (local_venue.ssh_args), so the
-    bridge rides the same transport as every venue exec;
-    ssh_run, when given, is the dispatch's venue exec
-    binding and port selection consults the container for
-    each candidate (a listener orphaned by a dead bridge
-    is invisible to the VM-side claims). The bridge
-    socket's venue path resolves through ssh_run (the
-    venue account's $HOME, read venue-side); with no
-    channel to resolve it, the start refuses."""
+    Returns {"port", "bridge_pid", "socket", "broker",
+    "mode", "socket_env_var"} on success or {"error": ...}
+    — the caller refuses the dispatch on an error, having
+    launched nothing. ssh_args is the venue channel's argv
+    builder (local_venue.ssh_args), so the bridge rides
+    the same transport as every venue exec; ssh_run, when
+    given, is the dispatch's venue exec binding and port
+    selection consults the container for each candidate (a
+    listener orphaned by a dead bridge is invisible to the
+    VM-side claims). The bridge socket's venue path
+    resolves through ssh_run (the venue account's $HOME,
+    read venue-side); with no channel to resolve it, the
+    start refuses.
+
+    The broker profile is the staging's resolution (the
+    credential registration's declared broker, resolved
+    through broker_profile and remembered at
+    credential_registration); the broker argument names
+    it explicitly where a caller holds it directly. No
+    resolved profile is a refusal — there is no built-in
+    profile. A `direct` broker starts nothing and stamps
+    its mode alone: the job launches with no socket and
+    no proxy, by the registration's own declaration. An
+    `env-passthru` broker likewise starts no forwards —
+    its socket rides the dispatch environment under its
+    registered variable, which the stamp names for the
+    adapter to pass through."""
+    if broker is None:
+        broker = _resolved_broker
+    if broker is None:
+        return {"error": "surrogate bridge: no broker profile is resolved for this dispatch — the credential's registration declares no registered broker (pipeline registry, brokers section)"}
+    mode = broker.get("mode")
+    stamp = {"broker": broker.get("id"), "mode": mode,
+             "socket_env_var": broker.get("socket_env_var")}
+    if mode == "direct":
+        return {**stamp, "socket": None}
+    if mode == "env-passthru":
+        if passthru_socket_value(broker) is None:
+            return {"error": f"surrogate bridge: the env-passthru broker {broker.get('id')!r} names socket variable {broker.get('socket_env_var')!r}, which the dispatch environment does not carry"}
+        return {**stamp, "socket": None}
+    if mode != "unix-socket-proxy":
+        return {"error": f"surrogate bridge: broker {broker.get('id')!r} carries unknown mode {mode!r}"}
     remote_sock = _remote_sock(run_id, ssh_run)
     if remote_sock is None:
         return {"error": "surrogate bridge: the venue account's home does not resolve over the venue channel — the bridge socket path is the venue's own $HOME, never a locally constructed home path"}
@@ -300,8 +457,8 @@ def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args
             "-o", "ExitOnForwardFailure=yes",
             "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=3",
-            "-R", f"{remote_sock}:{AUTHD_SOCKET_VM}",
-            "-R", f"127.0.0.1:{candidate}:{EGRESS_PROXY_HOST}:{EGRESS_PROXY_PORT}",
+            "-R", f"{remote_sock}:{broker['authd_socket_vm']}",
+            "-R", f"127.0.0.1:{candidate}:{broker['egress_proxy_host']}:{broker['egress_proxy_port']}",
         ]
         proc = subprocess.Popen(
             ["timeout", str(expire_s)] + argv,
@@ -328,7 +485,7 @@ def start_bridge(repo: Path, target: dict, run_id: str, timeout_s: int, ssh_args
             continue
         claim = _claims_dir(repo) / f"{candidate}.json"
         claim.write_text(json.dumps({"port": candidate, "run_id": run_id, "bridge_pid": proc.pid}) + "\n")
-        return {"port": candidate, "bridge_pid": proc.pid, "socket": SOCKET_NAME, "_proc": proc}
+        return {**stamp, "port": candidate, "bridge_pid": proc.pid, "socket": SOCKET_NAME, "_proc": proc}
     if bind_died:
         return {"error": "surrogate bridge: every candidate bridge ssh exited at bind (forward collision with a concurrent build or an orphaned listener)"}
     return {"error": "surrogate bridge: every candidate port is held venue-side (orphaned listeners from dead bridges)"}
@@ -339,7 +496,15 @@ def verify_bridge(repo: Path, target: dict, run_id: str, credential: str, ssh_ru
     from inside the container: None when an hsurr:*
     surrogate answers for the declared credential, else
     the refusal text. ssh_run(remote, input_bytes, timeout)
-    is the dispatch's own venue exec binding."""
+    is the dispatch's own venue exec binding. A broker
+    whose mode is not unix-socket-proxy bridges no socket,
+    so there is nothing to drive: the env-passthru socket
+    is the dispatch environment's own, and a direct
+    broker declares no credential channel — both verify
+    by their registration alone."""
+    if _resolved_broker is not None \
+            and _resolved_broker.get("mode") != "unix-socket-proxy":
+        return None
     sock = _remote_sock(run_id, ssh_run)
     if sock is None:
         return (f"surrogate bridge did not verify for {credential}: "
