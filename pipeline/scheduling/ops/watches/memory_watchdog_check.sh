@@ -20,12 +20,11 @@
 # 7 = a topic file is missing its Locate: routing header with
 # the index matching (rule 0a in MAINTENANCE.md — every topic
 # file carries one Locate: line near its top).
-# 8 = a denylisted literal (the untracked denylist, same
-# pattern as tools/portability_scan.py: env
-# STARTER_DENYLIST_FILE or the repo's one home,
-# pipeline/platform/state/denylist.txt, unioned with the
-# repo layer beside it, denylist.repo.txt, when present;
-# one literal per line, #-comments ignored) appears in a topic
+# 8 = a denylisted literal (the untracked platform denylist,
+# same pattern as tools/portability_scan.py: env
+# STARTER_DENYLIST_FILE or the platform's one home,
+# pipeline/platform/state/denylist.txt; one literal per line,
+# #-comments ignored) appears in a topic
 # file, in ${HOME}/AGENTS.md, in MAINTENANCE.md, or in
 # MEMORY.md itself, with the index matching (rule 0b in
 # MAINTENANCE.md — those files carry
@@ -121,8 +120,11 @@ if [[ -d "$TOPICS_DIR" ]]; then
   fi
 fi
 
+# The memory file sets are checked against the platform
+# denylist only. Denylists are per-repo: the repo layer beside
+# it (denylist.repo.txt) belongs to its own repo's portability
+# scan and is never unioned into this check.
 DENYLIST_FILE="${STARTER_DENYLIST_FILE:-$REPO_ROOT/../platform/state/denylist.txt}"
-DENYLIST_LAYER="$(dirname "$DENYLIST_FILE")/denylist.repo.txt"
 AGENTS_FILE="${SCHEDULER_AGENTS_FILE:-$USER_HOME_DIR/AGENTS.md}"
 MAINTENANCE_FILE="$WS_ROOT/memory-watch/MAINTENANCE.md"
 denylist_hits=""
@@ -130,9 +132,6 @@ denylist_missing=""
 if [[ -r "$DENYLIST_FILE" ]]; then
   deny_tmp="$(mktemp)"
   grep -v '^[[:space:]]*#' "$DENYLIST_FILE" | grep -v '^[[:space:]]*$' > "$deny_tmp" || true
-  if [[ -r "$DENYLIST_LAYER" ]]; then
-    grep -v '^[[:space:]]*#' "$DENYLIST_LAYER" | grep -v '^[[:space:]]*$' >> "$deny_tmp" || true
-  fi
   if [[ -s "$deny_tmp" ]]; then
     deny_files=()
     if [[ -d "$TOPICS_DIR" ]]; then
