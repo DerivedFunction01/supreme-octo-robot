@@ -98,6 +98,19 @@ def claim_first_save(rec: dict) -> str:
     its run_id atomically; returns the claimed id (rec updated
     to match). Raises RuntimeError when no suffix within
     CLAIM_ATTEMPTS is free — loud, never an overwrite."""
+    # The birth face (birth.py): the claim stamps the
+    # claiming process's pid and the form the record was
+    # claimed under — the claim site's own declaration
+    # (claims.pre_claim's daemonize, local_birth's local,
+    # colab_envelope's envelope), defaulting to the
+    # foreground dispatch's — so a launcher that dies
+    # after the claim, before any launch stamp lands, is
+    # decidable from the record alone. Stamped here and
+    # nowhere else: save_record never rewrites the birth
+    # stamps, so an adopted or resumed record keeps the
+    # birth it was claimed with.
+    rec["birth_pid"] = os.getpid()
+    rec.setdefault("birth_form", "foreground")
     _prepare(rec)
     RUNS.mkdir(parents=True, exist_ok=True)
     base = rec["run_id"]

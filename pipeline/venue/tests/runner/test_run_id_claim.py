@@ -12,6 +12,7 @@ no wall clock, no timing window.
 """
 
 import json
+import os
 import sys
 import types
 from pathlib import Path
@@ -145,3 +146,55 @@ def test_transient_link_denial_retries_the_same_candidate(tmp_path, monkeypatch)
     assert not (runs / f"{BASE}-2.json").exists()
     # No stage residue survives a settled claim.
     assert [p.name for p in runs.iterdir()] == [f"{BASE}.json"]
+
+
+def test_claim_stamps_the_birth_face(tmp_path):
+    """The claim stamps the record's birth face — the
+    claiming process's pid and the foreground default
+    form — on the record and on disk: the stamps
+    birth.launch_lost later decides a dead launcher
+    from, written at the one moment both are known."""
+    runs = tmp_path / "runs"
+    records = load_records(runs)
+    rec = fresh_rec()
+    records.claim_first_save(rec)
+    assert rec["birth_pid"] == os.getpid()
+    assert rec["birth_form"] == "foreground"
+    saved = json.loads((runs / f"{BASE}.json").read_text())
+    assert saved["birth_pid"] == os.getpid()
+    assert saved["birth_form"] == "foreground"
+
+
+def test_claim_keeps_the_claim_sites_declared_form(tmp_path):
+    """A record arriving with its form declared (the
+    daemonize parent's, a local birth's, an envelope's)
+    keeps the declaration through the claim: the claim
+    stamps the pid, never overwrites the form it was
+    handed."""
+    runs = tmp_path / "runs"
+    records = load_records(runs)
+    rec = fresh_rec()
+    rec["birth_form"] = "daemonize"
+    records.claim_first_save(rec)
+    assert rec["birth_form"] == "daemonize"
+    assert rec["birth_pid"] == os.getpid()
+    saved = json.loads((runs / f"{BASE}.json").read_text())
+    assert saved["birth_form"] == "daemonize"
+
+
+def test_plain_save_never_rewrites_the_birth_face(tmp_path):
+    """save_record leaves the birth stamps exactly as
+    they stand: an adopted record's plain save (the
+    daemon child's form) keeps the birth it was claimed
+    with — here a foreign pid standing in for the
+    parent's claim — instead of re-stamping the saving
+    process's own."""
+    runs = tmp_path / "runs"
+    records = load_records(runs)
+    rec = fresh_rec()
+    rec["birth_pid"] = 424242
+    rec["birth_form"] = "daemonize"
+    records.save_record(rec)
+    saved = json.loads((runs / f"{BASE}.json").read_text())
+    assert saved["birth_pid"] == 424242
+    assert saved["birth_form"] == "daemonize"

@@ -135,3 +135,19 @@ def test_stamp_takeover_keeps_the_prior_claims_facts(tmp_path):
     claims.stamp_takeover(rec)
     assert rec["claim_takeover_from"] == 4242
     assert rec["claim_takeover_at"] == STARTED
+
+
+def test_pre_claim_declares_the_daemonize_birth_form(tmp_path):
+    """The daemonize parent's claim declares its birth
+    form on the record, so the birth face never reads a
+    daemon claim as a foreground fire: the claim stamps
+    the parent's pid (dead by design once the child
+    spawns — claims' own classes govern the record), and
+    the form stands on disk beside claim_by."""
+    claims = load_claims(tmp_path)
+    rec = claims.pre_claim("job", BASE, None, "workhorse")
+    assert rec["birth_form"] == "daemonize"
+    assert rec["birth_pid"] == os.getpid()
+    on_disk = json.loads((tmp_path / f"{BASE}.json").read_text())
+    assert on_disk["birth_form"] == "daemonize"
+    assert on_disk["birth_pid"] == os.getpid()

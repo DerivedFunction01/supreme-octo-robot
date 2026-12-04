@@ -9,6 +9,9 @@ moved verbatim, no behaviour change):
   registry / transfer module handles, now(), mirror().
 - records: run-record persistence and the terminal-event outbox
   (save/load, mark_terminal).
+- birth: the birth face's verdict — a starting record whose
+  claiming launcher is provably dead on its birth stamps
+  settles launch-lost (launch_lost, settle_launch_losts).
 - reader: the per-run reader payload and the poll-failure
   classification (write_reader, read_reader, register_poll_failure).
 - pull: output pulls and the terminal finalize (pull_outputs,
@@ -39,6 +42,7 @@ from . import foundation
 from . import dispatch, execute, launch, pull, reader, records, replace, sweep, verbs
 
 from .foundation import REPO, RUNS, cli, colab, colab_bin, colab_env, TOKEN, lease, mirror, now, repo_registry, transfer
+from .birth import launch_lost, settle_launch_lost, settle_launch_losts
 from .claims import JobDiverged, JobUnsealed, ManifestUnreadable, load_manifest
 from .manifest_shape import preflight_error
 from .outcome import classify_outcome
@@ -60,6 +64,7 @@ __all__ = [
     "shard_stamp_from_env", "is_shard", "is_shard_parent", "stamp_parent",
     "shard_set_state", "VENUE_FRAGILITY", "venue_fragility",
     "failure_history", "store_failure_history", "job_family",
+    "launch_lost", "settle_launch_lost", "settle_launch_losts",
     "ManifestUnreadable", "JobDiverged", "JobUnsealed", "load_manifest", "preflight_error", "classify_outcome",
     "POLL_FAILURE_BOUND", "LAUNCH_ABSENCE_GRACE_S",
     "_absence_grace_s", "_launch_age_s",

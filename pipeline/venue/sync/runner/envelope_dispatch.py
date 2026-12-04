@@ -365,6 +365,7 @@ def dispatch(name, flags, seams) -> int:
         "caller": caller,
         "venue": "local",
         "state": "starting",
+        "birth_form": "envelope",
         "started_at": seams["now"](),
         "detached_launch": True,
         "timeout_s": int(timeout_s),

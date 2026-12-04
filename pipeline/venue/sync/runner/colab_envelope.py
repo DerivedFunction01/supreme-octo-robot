@@ -212,6 +212,7 @@ def launch_grouped(facts, jobs) -> int:
         "caller": caller,
         "venue": "colab",
         "state": "starting",
+        "birth_form": "envelope",
         "started_at": now(),
         "detached_launch": True,
         "timeout_s": timeout_s,

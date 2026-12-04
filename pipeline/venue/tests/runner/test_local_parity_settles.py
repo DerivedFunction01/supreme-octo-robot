@@ -140,6 +140,7 @@ def load_sweep(runs: Path, var: Path, readings):
     sys.modules[f"{PKG}.foundation"] = foundation
     load_module(f"{PKG}.records", REPO / "sync" / "runner" / "records.py", register=True)
     load_module(f"{PKG}.claims", REPO / "sync" / "runner" / "claims.py", register=True)
+    load_module(f"{PKG}.birth", REPO / "sync" / "runner" / "birth.py", register=True)
     load_module(f"{PKG}.reader", REPO / "sync" / "runner" / "reader.py", register=True)
     sweep = load_module(f"{PKG}.sweep", REPO / "sync" / "runner" / "sweep.py", register=True)
     verbs = types.ModuleType(f"{PKG}.verbs")
@@ -264,6 +265,39 @@ def test_collector_ride_settles_the_peel4_stub_shape(tmp_path):
     assert stub["launch_lost"] is True
     live = _read(runs, rid_live)
     assert live["state"] == "claiming"
+    assert "launch_lost" not in live
+
+
+# -- (2b) the birth-lost pass on the collector ride --------
+
+def test_collector_ride_settles_a_birth_lost_record(tmp_path):
+    """The azure2 shape on the collector ride: a foreground
+    fire's record, seconds old, no launch stamps, no
+    session, its birth pid provably dead — outside the
+    collector's candidate set (not detached_launch) and
+    below every time proxy — settles on the ride's
+    birth-lost pass from its birth face alone, under the
+    summary's own key. Its live-birth twin in the same
+    pass stands untouched: a launcher still inside its
+    pre-acquire stretch is healthy exactly as long as it
+    lives."""
+    runs, var = tmp_path / "runs", tmp_path / "var"
+    sweep = load_sweep(runs, var, {})
+    rid_dead = "job-20261204T162341Z"
+    rid_live = "job-20261204T162500Z"
+    _plant(runs, {"run_id": rid_dead, "job": "job", "venue": "colab",
+                  "state": "starting", "started_at": _fresh(),
+                  "birth_form": "foreground", "birth_pid": _dead_pid(), "caller": "specimen"})
+    _plant(runs, {"run_id": rid_live, "job": "job", "venue": "colab",
+                  "state": "starting", "started_at": _fresh(),
+                  "birth_form": "foreground", "birth_pid": os.getpid(), "caller": "specimen"})
+    summary = sweep.collect_stale_detached()
+    assert summary["terminaled_birth_lost"] == [rid_dead]
+    dead = _read(runs, rid_dead)
+    assert dead["state"] == "failed"
+    assert dead["launch_lost"] is True
+    live = _read(runs, rid_live)
+    assert live["state"] == "starting"
     assert "launch_lost" not in live
 
 

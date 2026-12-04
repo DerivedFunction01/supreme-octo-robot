@@ -538,6 +538,7 @@ def pre_claim(job_name: str, run_id: str, shape_id, caller, venue=None) -> dict:
         "started_at": born,
         "resumed": False,
         "claim_by": "daemonize-parent",
+        "birth_form": "daemonize",
         "claim_deadline": deadline.isoformat(),
     }
     if caller:

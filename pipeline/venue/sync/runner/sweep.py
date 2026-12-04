@@ -17,7 +17,10 @@ every sweep and rides the standing collector's reap cycle
 — as does the daemon-orphan pass (claims.settle_daemon_
 orphans), the settle for claiming and starting records
 whose daemon driver is decidable as dead, which the local
-reconcile also takes record-by-record.
+reconcile also takes record-by-record — and the birth-lost
+pass (birth.settle_launch_losts), the settle for starting
+records whose claiming launcher is provably dead on the
+record's birth face, before any launch stamp landed.
 """
 
 import contextlib
@@ -28,6 +31,7 @@ import time
 from datetime import datetime, timezone
 
 from .foundation import REPO, RUNS, colab, lease, now
+from .birth import settle_launch_losts
 from .claims import daemon_orphan, settle_daemon_orphan, settle_daemon_orphans
 from .records import TERMINAL_STATES, collector_stale, emit_terminal_event, finalize_local_record, mark_terminal, save_record, stamp_collector, stamp_terminal_consumption_evidence
 from .reader import POLL_FAILURE_BOUND, launch_reading, read_reader, write_reader
@@ -674,7 +678,7 @@ def collect_stale_detached(budget_s: int = COLLECT_PASS_BUDGET_S, max_records: i
     never breaks the reap duty that hosts it."""
     from .verbs import poll_run  # lazy: verbs imports this module
 
-    summary: dict = {"checked": 0, "attended": [], "finalized": [], "errors": [], "capped": False, "terminaled_never_evidenced": [], "terminaled_daemon_orphaned": [], "terminal_stamped_consumed": []}
+    summary: dict = {"checked": 0, "attended": [], "finalized": [], "errors": [], "capped": False, "terminaled_never_evidenced": [], "terminaled_daemon_orphaned": [], "terminaled_birth_lost": [], "terminal_stamped_consumed": []}
     if not RUNS.exists():
         return summary
     # The pass clock starts here, at the pass's head: the
@@ -691,7 +695,11 @@ def collect_stale_detached(budget_s: int = COLLECT_PASS_BUDGET_S, max_records: i
     # daemon-orphan class rides the same heartbeat beside
     # it (claims.settle_daemon_orphans): decidable from the
     # record's own stamps, it is the settle for the claiming
-    # and starting records no census cadence reaches.
+    # and starting records no census cadence reaches. The
+    # birth-lost class rides beside it on the same terms
+    # (birth.settle_launch_losts): a starting record whose
+    # claiming launcher is provably dead on its birth face
+    # is decidable from its stamps alone, at any age.
     try:
         summary["terminaled_never_evidenced"] = [f["run_id"] for f in terminal_stale_never_evidenced()]
     except Exception:  # noqa: BLE001 — never break the hosting reap
@@ -700,6 +708,10 @@ def collect_stale_detached(budget_s: int = COLLECT_PASS_BUDGET_S, max_records: i
         summary["terminaled_daemon_orphaned"] = [f["run_id"] for f in settle_daemon_orphans()]
     except Exception:  # noqa: BLE001 — never break the hosting reap
         summary["errors"].append({"run_id": None, "error": "daemon_orphan_pass_failed"})
+    try:
+        summary["terminaled_birth_lost"] = [f["run_id"] for f in settle_launch_losts()]
+    except Exception:  # noqa: BLE001 — never break the hosting reap
+        summary["errors"].append({"run_id": None, "error": "birth_lost_pass_failed"})
     candidates = []
     for f in sorted(RUNS.glob("*.json")):
         try:

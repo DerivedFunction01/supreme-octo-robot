@@ -339,6 +339,8 @@ def test_colab_envelope_composes_births_and_drives_in_order(tmp_path, monkeypatc
     rec = _only_record(repo_root)
     assert rec["venue"] == "colab"
     assert rec["envelope"] is True
+    assert rec["birth_form"] == "envelope"
+    assert isinstance(rec["birth_pid"], int)
     assert rec["job"] == "test-env"
     assert [c["job"] for c in rec["constituents"]] == ["job-a", "job-b"]
     assert rec["constituents"][0]["thread_share"] == 336

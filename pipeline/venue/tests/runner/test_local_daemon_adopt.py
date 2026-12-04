@@ -230,15 +230,18 @@ def test_plain_launch_never_attempts_adoption(tmp_path, monkeypatch, capsys):
     assert len(births) == 1
     birth = births[0]
     # The birth record, key for key in the literal's
-    # order: the transport stamp (venue-parity census
-    # 2.9 — every local birth names the form it ships by)
-    # stands before the share stamp, last as it stands
-    # before the birth save.
+    # order: the birth_form declaration stands with the
+    # state it qualifies, ahead of the birth clock; the
+    # transport stamp (venue-parity census 2.9 — every
+    # local birth names the form it ships by) stands
+    # before the share stamp, last as it stands before
+    # the birth save.
     assert list(birth) == [
         "run_id", "job", "shape", "session", "target", "caller", "venue",
-        "state", "started_at", "detached_launch", "timeout_s",
+        "state", "birth_form", "started_at", "detached_launch", "timeout_s",
         "heartbeat", "heartbeat_max_age_s", "transport", "share",
     ]
+    assert birth["birth_form"] == "local"
     assert birth["transport"] == {"kind": "ssh-tree", "bytes_moved": 0}
     assert birth["job"] == "daemon-local"
     assert birth["shape"] == "local"

@@ -81,7 +81,7 @@ def birth_record(job_name, job, ctx, seams) -> tuple[dict, str]:
     else:
         rec = {"run_id": run_id, "job": job_name, "shape": shape_id, "session": session,
                **({"target": acquired_record["target"]} if acquired_record.get("target") else {}),
-               "caller": caller, "venue": "local", "state": "starting", "started_at": seams["now"](),
+               "caller": caller, "venue": "local", "state": "starting", "birth_form": "local", "started_at": seams["now"](),
                "detached_launch": True, "timeout_s": int(job.get("timeout_s") or 18000),
                "heartbeat": manifest_shape.heartbeat_of(job), "heartbeat_max_age_s": manifest_shape.heartbeat_max_age_of(job)}
         if resume_id is not None:

@@ -534,6 +534,32 @@ def test_birth_stamps_the_transport_form(tmp_path):
     assert rec["transport"]["sha"] == SHA
 
 
+def test_birth_declares_the_local_form(tmp_path):
+    """A fresh local birth declares its birth form on
+    the record the claim saves, so the record's birth
+    face reads "local" — never the claim's foreground
+    default, which belongs to the attached dispatch's
+    births alone."""
+    birth = load_module("local_birth_form", REPO / "sync" / "runner" / "local_birth.py")
+    shape = load_module("manifest_shape_form", REPO / "sync" / "runner" / "manifest_shape.py")
+    saved = []
+    seams = {
+        "claims": types.SimpleNamespace(adopt=lambda run_id, shape_id: None),
+        "manifest_shape": shape,
+        "venue_actuate": types.SimpleNamespace(share_for=lambda state, cores, now_epoch=None: {"workers": 1}),
+        "save_record": saved.append,
+        "claim_first_save": lambda rec: saved.append(rec) or rec["run_id"],
+        "now": _now, "environ": {}, "epoch": lambda: 0.0,
+    }
+    ctx = {"resume_id": None, "resume_rec": None, "target_pin": None, "session": "local-main",
+           "shape_id": "local", "caller": "test", "acquired_record": {}, "uploads": [],
+           "transport": None, "shard_stamp": None, "seal_entry": None, "union_payload": None,
+           "venue_state": None, "shape_entry": None}
+    rec, _run_id = birth.birth_record("plain-job", {"script": "run.sh"}, ctx, seams)
+    assert rec["birth_form"] == "local"
+    assert saved[-1]["birth_form"] == "local"
+
+
 def test_branch_drive_clones_and_asserts_the_tip(tmp_path):
     leaves = _load(tmp_path)
     substrate = tmp_path / "sync" / "base_clone.sh"
