@@ -2,11 +2,11 @@
 
 The canonical form of an iterative choice study: per-item
 panels, verdict rounds, and a freeze. The starter's
-`docs/method.md` (Study pattern) says when a study runs
-and that the picked study is the spec for the build; this
+method doc (Study pattern) says when a study runs and
+that the picked study is the spec for the build; this
 document is the full protocol the study itself follows.
 Mock content inside a study obeys the starter's
-`docs/mockup-approval.md` like any mock.
+mockup-approval doc like any mock.
 
 ## The form
 
@@ -168,7 +168,7 @@ Mock content inside a study obeys the starter's
   study, the standing-picks record for pattern-level
   forms — and only then is the verdict durable. Artifact
   deletion at implementation follows the starter's
-  `docs/method.md` (Artifact lifecycle).
+  method doc (Artifact lifecycle).
 
 ## Open rulings
 
