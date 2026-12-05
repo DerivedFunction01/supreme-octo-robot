@@ -5,6 +5,10 @@ own channels.
 The decision leaf is shared (venue_actuate.reap_decisions,
 read with pidless=True — a Colab state file carries no
 process table, so its jobs stand pidless by construction).
+The leaf's reap suspension rides with it: a run whose
+caller's programme the declaration suspends is never
+reaped on this leg either, and the pass names it
+reap-suspended in its results, in the local pass's form.
 What differs is only transport and settlement evidence:
 
 - Execute: the reap rides the runner's in-session channel —
@@ -491,8 +495,19 @@ def pass_session(session, var_dir, *, now_epoch=None, seams=None) -> dict:
         run_id = job.get("run_id")
         if run_id is not None:
             records_by_run_id[run_id] = _load_record(run_id) or {}
-    decisions = reap_decisions(state, records_by_run_id, now_epoch=now_epoch, pidless=True)
+    decisions, suspended = reap_decisions(
+        state, records_by_run_id, now_epoch=now_epoch, pidless=True
+    )
     results = []
+    for entry in suspended:
+        results.append(
+            {
+                "run_id": entry["run_id"],
+                "action": "reap-suspended",
+                "caller": entry["caller"],
+                "reason": entry["reason"],
+            }
+        )
     for decision in decisions:
         run_id = decision["run_id"]
         rec = records_by_run_id.get(run_id) or {}

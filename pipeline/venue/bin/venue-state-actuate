@@ -51,7 +51,12 @@ the two CPU samples) is stamped on the settled record as
 `reaped`; that stamp plus the liveness checker's
 escalation surface is the owning lane's notification. A
 reap that leaves a survivor settles nothing and is
-reported as held.
+reported as held. A run whose caller's programme stands
+under a reap suspension (venue_actuate's declaration) is
+never reaped: the pass reports it reap-suspended with
+the reason it would have decided, and nothing settles —
+classification and sampling for the population continue
+unchanged; only the kill is held.
 
 A state file that is absent or stale licenses nothing: the
 sampler's freshness is the actuator's licence, and a dark
@@ -232,8 +237,19 @@ def _pass_target(target_id, target, repo, var_dir, mods, local_venue) -> dict:
         run_id = job.get("run_id")
         if run_id is not None:
             records_by_run_id[run_id] = mods["records"].load_run_record(run_id) or {}
-    decisions = actuate.reap_decisions(state, records_by_run_id, now_epoch=time.time())
+    decisions, suspended = actuate.reap_decisions(
+        state, records_by_run_id, now_epoch=time.time()
+    )
     results = []
+    for entry in suspended:
+        results.append(
+            {
+                "run_id": entry["run_id"],
+                "action": "reap-suspended",
+                "caller": entry["caller"],
+                "reason": entry["reason"],
+            }
+        )
     for decision in decisions:
         rec = records_by_run_id.get(decision["run_id"]) or {}
         parsed = _execute_reap(mods, local_venue, repo, target, decision, rec)

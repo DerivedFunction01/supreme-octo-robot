@@ -42,6 +42,7 @@ RUNNER_DIR = REPO / "sync" / "runner"
 # wholesale under the VENUE_RUNNER_HOME override).
 TRANSIENT_REGISTRY = REPO_RESOLVED / "config" / "transient.json"
 DATA_MANIFEST_CLASSES = REPO / "config" / "data-manifest-classes.json"
+REAP_SUSPENSIONS = REPO / "config" / "reap-suspensions.json"
 
 # Code loads out of the sync tree (resolved, as the loaders
 # have always resolved them).

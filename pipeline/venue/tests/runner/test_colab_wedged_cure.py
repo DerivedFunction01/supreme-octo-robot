@@ -461,12 +461,13 @@ def test_reap_decisions_measure_the_timeout_leg_from_the_resume_stamp():
         "resumed_at": _iso(E - 300),
         "timeout_s": 1800,
     }
-    assert va.reap_decisions(state, {RUN_ID: rec}, now_epoch=E) == []
+    assert va.reap_decisions(state, {RUN_ID: rec}, now_epoch=E) == ([], [])
     # The incarnation itself past the timeout: the
     # decision fires, and its stamped age is the
     # incarnation's.
     rec["resumed_at"] = _iso(E - 2000)
-    decisions = va.reap_decisions(state, {RUN_ID: rec}, now_epoch=E)
+    decisions, suspended = va.reap_decisions(state, {RUN_ID: rec}, now_epoch=E)
+    assert suspended == []
     assert len(decisions) == 1
     assert decisions[0]["reason"] == "timeout"
     assert decisions[0]["evidence"]["age_s"] == 2000.0

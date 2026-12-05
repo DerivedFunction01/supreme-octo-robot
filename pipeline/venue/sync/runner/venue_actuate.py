@@ -19,6 +19,26 @@ leaf turns verdicts into the mechanism's three acts:
   licensed only by a verified-empty table: a reap that
   leaves a survivor never writes the exit file and never
   settles the record.
+- Reap suspension: a programme named in the reap-
+  suspension declaration (config/reap-suspensions.json,
+  seeded from the tracked example beside it) is never
+  reaped, on either leg — the decision seam withholds
+  the decision and names the run suspended instead, so
+  no consumer of reap_decisions can bypass it, and the
+  passes report the suspension rather than skipping in
+  silence. Classification, sampling, and reporting for
+  the population are untouched; only the kill is held.
+  The standing suspension is the derivative-user
+  population's, commissioned 2026-12-04 after the
+  actuator reaped derivative-efts-counts-item2-cr-eq-
+  20261205T011151Z at 01:28:01Z on a frozen-evidence
+  "wedged" verdict (cpu_delta_s 0.0) while the sampler
+  read the same tree alive 54 s earlier — nine of that
+  night's local-main kills carry the actuator's own
+  reap stamp on the same evidence class. The suspension
+  lifts only when the classifier cure lands and is
+  proven against that night's reap set — the lift is a
+  later act on the same declaration, never a date.
 - Hold on a fresh heartbeat: a run whose record declares
   a heartbeat (the manifest's declaration, stamped on the
   record at launch) is checked before any signal — the
@@ -38,9 +58,13 @@ leaf turns verdicts into the mechanism's three acts:
   environment and onto the record.
 
 The decision functions are pure over their inputs (state
-dicts, record dicts, process-table dicts); the one shared
-helper they need is the foundation's epoch, bound at import
-like the classifier's. The venue-side reap script is an
+dicts, record dicts, process-table dicts, and the reap-
+suspension set); the one shared helper they need is the
+foundation's epoch, bound at import like the classifier's.
+reap_decisions reads the standing suspension declaration
+when its caller supplies no set — the read is deployment
+data, refreshed per call, so a lift lands with the
+declaration's edit and no restart. The venue-side reap script is an
 embedded payload whose matching logic mirrors the pure
 functions here — the venue cannot import this module, so
 the walk is spelled out there and pinned here by fixtures.
@@ -230,8 +254,53 @@ def _age_anchor(rec):
     return None
 
 
-def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False):
-    """The reap decisions one venue's state file licenses.
+def programme_of(caller):
+    """A caller's programme segment: the text before the
+    first ":" (derivative-user:lane-02 -> derivative-user).
+    A caller with no colon is its own programme; no caller
+    at all resolves to the empty segment, which no
+    declaration names."""
+    if not caller:
+        return ""
+    return str(caller).split(":", 1)[0]
+
+
+def load_suspended_callers(path=None):
+    """The reap-suspension declaration's programme set:
+    the suspended_callers rows of the untracked config
+    (paths.REAP_SUSPENSIONS, seeded from the tracked
+    example beside it). A missing or malformed declaration
+    is no suspensions — the standing behaviour — never a
+    crash of the pass that reads it: the declaration is
+    deployment data, and its absence is the unsuspended
+    state, not an error."""
+    from pathlib import Path
+
+    if path is None:
+        try:
+            import importlib.util as _ilu
+
+            spec = _ilu.spec_from_file_location(
+                "venue_paths", Path(__file__).parent.parent.parent / "paths.py"
+            )
+            spine = _ilu.module_from_spec(spec)
+            spec.loader.exec_module(spine)
+            path = spine.REAP_SUSPENSIONS
+        except Exception:  # noqa: BLE001 — no spine, no suspensions
+            return frozenset()
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return frozenset()
+    rows = data.get("suspended_callers") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return frozenset()
+    return frozenset(row for row in rows if isinstance(row, str) and row)
+
+
+def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False, suspended_callers=None):
+    """The reap decisions one venue's state file licenses,
+    and the suspended runs it withholds.
 
     A decision per live tree the actuator must kill: every
     job the classifier verdicts wedged, and every live tree
@@ -245,6 +314,15 @@ def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False):
     Each decision carries its evidence: the verdict and the
     two CPU samples the record settles with.
 
+    A job whose caller's programme stands in the reap-
+    suspension set decides nothing either — on either leg —
+    and is returned in the second element, named with the
+    reason it would have decided, so the passes report the
+    hold (a silent skip would be a reporting defect).
+    suspended_callers omitted reads the standing declaration
+    (load_suspended_callers); a caller passes a set only to
+    decide against a declaration of its own (the suite).
+
     A job with no root pid decides nothing on the local
     form — the SSH reap payload keys its match on the root.
     The Colab form's state files carry no process table, so
@@ -252,10 +330,15 @@ def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False):
     pidless=True they decide on the same verdicts, and the
     in-session reap payload scopes its kill by the run's
     own directories instead of a root pid.
+
+    Returns (decisions, suspended).
     """
     decisions = []
+    suspended = []
     if not isinstance(state, dict):
-        return decisions
+        return decisions, suspended
+    if suspended_callers is None:
+        suspended_callers = load_suspended_callers()
     records = records_by_run_id or {}
     for job in state.get("jobs", []):
         run_id = job.get("run_id")
@@ -279,11 +362,17 @@ def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False):
             reason = "timeout"
         if reason is None:
             continue
+        caller = rec.get("caller") or job.get("caller")
+        if programme_of(caller) in suspended_callers:
+            suspended.append(
+                {"run_id": run_id, "caller": caller, "reason": reason}
+            )
+            continue
         decisions.append(
             {
                 "run_id": run_id,
                 "root_pid": root_pid,
-                "caller": rec.get("caller") or job.get("caller"),
+                "caller": caller,
                 "reason": reason,
                 "evidence": {
                     "verdict": job.get("verdict"),
@@ -294,7 +383,7 @@ def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False):
                 },
             }
         )
-    return decisions
+    return decisions, suspended
 
 
 def settle_action(parsed):

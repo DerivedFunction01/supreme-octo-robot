@@ -261,6 +261,50 @@ def test_execute_reap_timeout_is_an_unread_hold(tmp_path):
     )
 
 
+def test_suspended_programme_run_reports_reap_suspended_and_never_executes(tmp_path):
+    # The shared seam's suspension binds this leg too: a
+    # wedged run of the suspended programme is named
+    # reap-suspended in the pass's results, no payload
+    # executes, and nothing settles. The set is injected
+    # at the seam the pass reads (the standing declaration
+    # is the seat's live file, absent from the suite's
+    # tree by design).
+    ca = load_colab_actuate(tmp_path)
+    _state_file(tmp_path)
+    record = _record()
+    record["caller"] = "derivative-user:lane-02"
+    deciding = ca.reap_decisions
+
+    def injecting(state, records, **kw):
+        kw["suspended_callers"] = frozenset({"derivative-user"})
+        return deciding(state, records, **kw)
+
+    ca.reap_decisions = injecting
+    executed = []
+
+    def execute(session, decision, rec):
+        executed.append(decision["run_id"])
+        return {"verified_gone": True, "survivors": []}
+
+    report, marks = _pass(
+        ca,
+        tmp_path,
+        execute=execute,
+        read=lambda s, r: {"job_pids": [], "exit_stamp": None},
+        record=record,
+    )
+    assert executed == []
+    assert marks == []
+    assert report["reaps"] == [
+        {
+            "run_id": RUN_ID,
+            "action": "reap-suspended",
+            "caller": "derivative-user:lane-02",
+            "reason": "wedged",
+        }
+    ]
+
+
 def test_colab_state_sessions_skips_locals_and_the_aggregate(tmp_path):
     ca = load_colab_actuate(tmp_path)
     for name in ("local-main", "local-hp", "colab", "sess-1", "sess-2"):

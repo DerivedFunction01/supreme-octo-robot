@@ -207,7 +207,8 @@ def test_wedged_job_decides_a_reap_with_its_samples_as_evidence():
             "timeout_s": 18000,
         }
     }
-    decisions = va.reap_decisions(state, recs, now_epoch=NOW)
+    decisions, suspended = va.reap_decisions(state, recs, now_epoch=NOW)
+    assert suspended == []
     assert len(decisions) == 1
     d = decisions[0]
     assert d["run_id"] == "run-w" and d["reason"] == "wedged" and d["root_pid"] == 4242
@@ -238,7 +239,8 @@ def test_unreachable_held_job_decides_no_reap_on_either_leg():
             "timeout_s": 18000,
         },
     }
-    decisions = va.reap_decisions(state, recs, now_epoch=NOW)
+    decisions, suspended = va.reap_decisions(state, recs, now_epoch=NOW)
+    assert suspended == []
     assert [d["run_id"] for d in decisions] == ["run-w"]
 
 
@@ -256,7 +258,8 @@ def test_advancing_past_timeout_decides_a_timeout_reap():
             "timeout_s": 600,
         }
     }
-    decisions = va.reap_decisions(state, recs, now_epoch=started + 900)
+    decisions, suspended = va.reap_decisions(state, recs, now_epoch=started + 900)
+    assert suspended == []
     assert len(decisions) == 1
     assert decisions[0]["reason"] == "timeout"
 
@@ -276,7 +279,203 @@ def test_stalled_gone_and_terminal_decide_nothing():
         "run-s": {"state": "running", "started_at": recent, "timeout_s": 18000},
         "run-done": {"state": "failed", "started_at": recent, "timeout_s": 18000},
     }
-    assert va.reap_decisions(state, recs, now_epoch=NOW) == []
+    assert va.reap_decisions(state, recs, now_epoch=NOW) == ([], [])
+
+
+# --- reap suspension ---
+
+SUSPENDED = frozenset({"derivative-user"})
+
+
+def _job_as(run_id, verdict, caller, **kw):
+    job = _job(run_id, verdict, **kw)
+    job["caller"] = caller
+    return job
+
+
+def test_suspended_programme_wedged_job_decides_nothing_and_is_named():
+    # The specimen's shape: a wedged verdict over frozen
+    # evidence (cpu_delta_s 0.0) on a run of the suspended
+    # programme. No decision is licensed; the run is named
+    # in the suspended set with the reason it would have
+    # decided, so the pass reports the hold.
+    state = _state([_job_as("run-d", "wedged", "derivative-user:lane-02")])
+    recs = {
+        "run-d": {
+            "state": "running",
+            "caller": "derivative-user:lane-02",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state, recs, now_epoch=NOW, suspended_callers=SUSPENDED
+    )
+    assert decisions == []
+    assert suspended == [
+        {"run_id": "run-d", "caller": "derivative-user:lane-02", "reason": "wedged"}
+    ]
+
+
+def test_same_wedged_job_under_another_caller_decides():
+    state = _state([_job_as("run-o", "wedged", "other-programme:lane-9")])
+    recs = {
+        "run-o": {
+            "state": "running",
+            "caller": "other-programme:lane-9",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state, recs, now_epoch=NOW, suspended_callers=SUSPENDED
+    )
+    assert suspended == []
+    assert len(decisions) == 1
+    assert decisions[0]["run_id"] == "run-o" and decisions[0]["reason"] == "wedged"
+
+
+def test_suspended_programme_timeout_leg_is_suspended_too():
+    # The suspension binds both legs: a live tree of the
+    # programme past its record's timeout is withheld on
+    # the timeout leg exactly as on the wedged leg.
+    state = _state(
+        [_job_as("run-t", "advancing", "derivative-user:lane-02", cpu=900.0, delta=5.0)],
+        state="advancing",
+    )
+    started = va.epoch("2026-11-26T19:00:00+00:00")
+    recs = {
+        "run-t": {
+            "state": "running",
+            "caller": "derivative-user:lane-02",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 600,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state, recs, now_epoch=started + 900, suspended_callers=SUSPENDED
+    )
+    assert decisions == []
+    assert suspended == [
+        {"run_id": "run-t", "caller": "derivative-user:lane-02", "reason": "timeout"}
+    ]
+
+
+def test_suspended_programme_decides_nothing_on_the_pidless_form():
+    # The Colab form reads the same seam pidless: a pidless
+    # wedged job of the programme is withheld there too.
+    state = _state([_job_as("run-p", "wedged", "derivative-user:lane-02", pid=None)])
+    recs = {
+        "run-p": {
+            "state": "running",
+            "caller": "derivative-user:lane-02",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state, recs, now_epoch=NOW, pidless=True, suspended_callers=SUSPENDED
+    )
+    assert decisions == []
+    assert [s["run_id"] for s in suspended] == ["run-p"]
+
+
+def test_caller_without_a_colon_is_its_own_programme():
+    assert va.programme_of("derivative-user:lane-02") == "derivative-user"
+    assert va.programme_of("derivative-user") == "derivative-user"
+    assert va.programme_of(None) == ""
+    state = _state([_job_as("run-b", "wedged", "derivative-user")])
+    recs = {
+        "run-b": {
+            "state": "running",
+            "caller": "derivative-user",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state, recs, now_epoch=NOW, suspended_callers=SUSPENDED
+    )
+    assert decisions == []
+    assert [s["run_id"] for s in suspended] == ["run-b"]
+
+
+def test_record_caller_governs_over_the_jobs_caller():
+    # The decision's caller is the record's first (the
+    # seam's standing resolution): a record of the
+    # programme is suspended even when the state file's
+    # job row names another caller.
+    state = _state([_job_as("run-r", "wedged", "lane-a")])
+    recs = {
+        "run-r": {
+            "state": "running",
+            "caller": "derivative-user:lane-02",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state, recs, now_epoch=NOW, suspended_callers=SUSPENDED
+    )
+    assert decisions == []
+    assert [s["run_id"] for s in suspended] == ["run-r"]
+
+
+def test_suspension_leaves_the_state_and_its_verdicts_untouched():
+    # Classification output is not the suspension's to
+    # move: the state dict the seam read stands byte-for-
+    # byte as the classifier wrote it.
+    import copy
+
+    state = _state([_job_as("run-d", "wedged", "derivative-user:lane-02")])
+    before = copy.deepcopy(state)
+    recs = {
+        "run-d": {
+            "state": "running",
+            "caller": "derivative-user:lane-02",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    va.reap_decisions(state, recs, now_epoch=NOW, suspended_callers=SUSPENDED)
+    assert state == before
+
+
+def test_load_suspended_callers_reads_the_declaration(tmp_path):
+    decl = tmp_path / "reap-suspensions.json"
+    decl.write_text('{"suspended_callers": ["derivative-user", "other"]}')
+    assert va.load_suspended_callers(decl) == frozenset({"derivative-user", "other"})
+
+
+def test_missing_or_malformed_declaration_is_no_suspensions(tmp_path):
+    # The standing behaviour: an absent declaration, an
+    # unreadable one, and one of the wrong shape each read
+    # as the empty set — and a job that would decide under
+    # the empty set decides.
+    assert va.load_suspended_callers(tmp_path / "absent.json") == frozenset()
+    bad = tmp_path / "bad.json"
+    bad.write_text("not json")
+    assert va.load_suspended_callers(bad) == frozenset()
+    wrong = tmp_path / "wrong.json"
+    wrong.write_text('{"suspended_callers": "derivative-user"}')
+    assert va.load_suspended_callers(wrong) == frozenset()
+    state = _state([_job_as("run-d", "wedged", "derivative-user:lane-02")])
+    recs = {
+        "run-d": {
+            "state": "running",
+            "caller": "derivative-user:lane-02",
+            "started_at": "2026-11-26T19:00:00+00:00",
+            "timeout_s": 18000,
+        }
+    }
+    decisions, suspended = va.reap_decisions(
+        state,
+        recs,
+        now_epoch=NOW,
+        suspended_callers=va.load_suspended_callers(tmp_path / "absent.json"),
+    )
+    assert suspended == []
+    assert len(decisions) == 1
 
 
 # --- saturation refusal ---

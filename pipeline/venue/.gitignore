@@ -39,6 +39,12 @@
 # config/notify-routes.example.json — never committed.
 /config/notify-routes.json
 
+# Reap suspensions: which caller programmes the venue-state
+# actuator must not reap are operator state for this machine,
+# seeded from the tracked config/reap-suspensions.example.json
+# — never committed.
+/config/reap-suspensions.json
+
 # Surrogate credential registrations: the generic credential
 # keys manifests declare, mapped to each credential's
 # registered wire name and probe target. Provider identities
