@@ -1,5 +1,5 @@
 """Lane records (lane-records plan, Steps 1 and 3):
-a programme's lanes declared as records in the
+a program's lanes declared as records in the
 existing record form — the same files the record
 collector already reads for checkpoints, carrying a
 lane-record block per lane — snapshotted for the
@@ -30,9 +30,9 @@ lane may declare gap-wait: it names what is planted
 and waited on, and does not end for want of a
 session.
 
-Seeding: a programme's registry declaration may
+Seeding: a program's registry declaration may
 carry lane declarations in the registry-contract
-form (the migration form — one programme's declaration is
+form (the migration form — one program's declaration is
 seeded so); the collector merges them with record
 blocks by key, the record block winning. The
 measure reads lane records as its primary staffing
@@ -225,7 +225,7 @@ def _evidence_verified(evidence: str, record_path, contract) -> bool:
 def _evaluate_lane(raw: dict, now: datetime, bound: float, contract) -> dict:
     """One lane's served record: the declaration as
     posted, its lifecycle read against now — ping
-    freshness at the programme's cadence bound,
+    freshness at the program's cadence bound,
     estimate against actual, termination only where
     its evidence verifies."""
     declared_at = _stamp(raw.get("declared_at"))
@@ -379,9 +379,9 @@ def _absorb(raws: dict, order: list, blocks, path, stamp) -> None:
 
 def collect(state: dict, now: datetime) -> bool:
     """Refresh the lane snapshot for every declared
-    programme: the registry-seeded declarations
+    program: the registry-seeded declarations
     merged with the lane-record blocks in the
-    programme's record files (and in each seeded
+    program's record files (and in each seeded
     lane's own record file), each lane evaluated
     against now. True when the snapshot changed."""
     snapshot: dict = {}
@@ -481,12 +481,12 @@ def collect(state: dict, now: datetime) -> bool:
 
 def record_facts(state: dict, slug: str) -> dict | None:
     """The record-derived staffing facts for one
-    programme, or None where it carries no lane
+    program, or None where it carries no lane
     records: the declared count, the counted actual
     (open, non-stale lanes), and the queue items and
     families those counted lanes cover. The serial
     measure reconciles its queue derivation against
-    this; a programme with no lane snapshot keeps
+    this; a program with no lane snapshot keeps
     the venue-only derivation untouched."""
     entry = (state.get("lane_snapshot") or {}).get(slug)
     if entry is None:
@@ -531,7 +531,7 @@ def _lane_rows(state: dict, now: datetime) -> list:
     declaration gone silent (escalation), activity
     with no lane record (unposted work), and a lane
     claim no witness carries (unwitnessed). Built
-    from the lane snapshot alone — a programme with
+    from the lane snapshot alone — a program with
     no lane records raises none of these."""
     snapshot = state.get("lane_snapshot") or {}
     if not snapshot:

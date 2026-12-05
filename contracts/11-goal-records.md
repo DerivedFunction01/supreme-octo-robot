@@ -41,7 +41,7 @@ definition — nowhere else.
   the one store measures the record (contract 03's feeds);
   continuation dispatch rides the one dispatch substrate
   (contract 05).
-- **Programme reconciliation:** the programme registry's
+- **Program reconciliation:** the program registry's
   contract-sourced fields (`rule_text`, `cadence_minutes`)
   are owned here — the registry row is their directory
   projection (contract 01, §9.1).

@@ -18,7 +18,7 @@ starter's `docs/supervision-rules.md` by the sync mechanism
 edited in place. The block carries the mid-task binding
 classes: the hard-stop floor; defect routing at diagnosis;
 claimed instructions verified, never believed; only a
-measure clears; registry-driven, programme-agnostic
+measure clears; registry-driven, program-agnostic
 supervision with doing-transition arming, terminal
 retirement, and worktree presence as ground truth. In
 this repo the block is carried by

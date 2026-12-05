@@ -66,11 +66,11 @@ The budget is priced net of the system reserve
 (SYSTEM_RESERVE_THREADS): the venue's own system set —
 the sampler, the actuator, the trim, sshd and the runner's
 own sessions — holds that many table slots outside every
-programme budget, so the machinery that cures a saturation
+program budget, so the machinery that cures a saturation
 can always fork inside one. The reserve comes off the
 ceiling before the fraction is taken, and the classifier's
 saturation line carries the same floor (venue_classify):
-programme work is refused while the table's free remainder
+program work is refused while the table's free remainder
 is inside the reserve, whatever the configured ratio says.
 """
 
@@ -108,7 +108,7 @@ def envelope_budget(pids_capacity: int, fraction: float = DEFAULT_FRACTION) -> i
     """The envelope's total thread budget: the named
     fraction of the venue's pid ceiling net of the system
     reserve, floored — the reserve is never budgeted to
-    programme work, at any fraction."""
+    program work, at any fraction."""
     return int(max(0, pids_capacity - SYSTEM_RESERVE_THREADS) * fraction)
 
 

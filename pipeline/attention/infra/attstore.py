@@ -220,7 +220,7 @@ def _backfill_attention_fold(state: dict) -> None:
       cleared (status_code, due_at) — the zombie cure for
       items closed before the action path learned to
       clear them in the same write.
-    - The venue-fold target programme's stored venue is
+    - The venue-fold target program's stored venue is
       stamped from its supervision declaration — the one
       declaration carrying the venue_fold_target marker;
       its declared venue is what the store's frozen copy

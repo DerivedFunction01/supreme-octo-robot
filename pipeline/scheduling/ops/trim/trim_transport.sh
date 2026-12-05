@@ -51,12 +51,12 @@
 #      store's retention of the tip commit: recovery is
 #      re-creating the branch at its exact recorded tip
 #      (the manifest's restore_3) and pushing it to origin.
-#      Proven by a programme Stage 4 restoration: four
+#      Proven by a program Stage 4 restoration: four
 #      live formation worktrees archived by the trim, their
 #      registrations dead with the archive, recovered from
 #      the four tips surviving as unreferenced commits in
 #      the shared object store.
-#      Second instance (2026-11-18, a programme deep-trim
+#      Second instance (2026-11-18, a program deep-trim
 #      archive): the archive package itself (tree/ +
 #      manifest.txt + worktree-admin/) does not restore as
 #      a worktree by move-back — the .git file inside tree/

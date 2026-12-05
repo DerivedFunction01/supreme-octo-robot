@@ -6,20 +6,20 @@ from, emitting the flagged set so the sweep's agent pass
 spends itself only on judgment and actuators:
 
 - the work record's armed rows (every project, every
-  programme — discovered from the armed directory and the
-  repos registry, never a programme list) and their todo
+  program — discovered from the armed directory and the
+  repos registry, never a program list) and their todo
   files' conforming progress-checkpoint stamps, aged
   against each row's own cadence;
 - declared stop lines in those todo files, carried as
   intake for the stop classifier (parsed here, verdicted
   by the agent pass through the attention classifier);
 - the lane status records of every registered repo that
-  carries a lanes/ directory (programmes whose lanes work
+  carries a lanes/ directory (programs whose lanes work
   from lane goal files rather than armed workbench
   todos): the same stop-line form in those files is
   declared-stop intake on the same terms, and the lane
   population stands in the coverage census, so no
-  commissioned programme sits outside the intake
+  commissioned program sits outside the intake
   population;
 - the venue run-record store: non-terminal records aged
   against their evidence and their own bounds, and recent
@@ -29,18 +29,18 @@ spends itself only on judgment and actuators:
   caller with a live or stalled run, an unconsumed
   terminal, or any run inside the lane lookback stands as
   a measured lane, so a lane whose phase completed — or
-  that no programme register names — stays in the set;
+  that no program register names — stays in the set;
 - the attention dataset in the workbench store (the
   folded attention.db, read read-only): its handler
   register, its waits, its source health, and the
   past-due owner items its digest assembly carries;
 - the work register in the workbench store (register.db,
-  read read-only): per-programme open / ready / doing
+  read read-only): per-program open / ready / doing
   counts riding the coverage rows as the doing-nothing
   denominator, claimable rows unclaimed past one
   cadence flagged as gaps, and claimed rows past their
   checkpoint due flagged for the stall path — a
-  programme whose work stands in the register is in
+  program whose work stands in the register is in
   the coverage census whether or not anyone armed a
   todo for it;
 - the watcher sources: local-test-watch episodes and
@@ -230,7 +230,7 @@ def todo_measure(todo_path):
 
 def measure_todos(st, now):
     """Flagged doing todos past their cadence, declared
-    stops as intake, and per-programme coverage counts."""
+    stops as intake, and per-program coverage counts."""
     flagged = []
     stops = []
     coverage = {}
@@ -308,11 +308,11 @@ def measure_lanes(st):
     """Declared stops and coverage from lane status
     records: every registered repo whose root carries a
     lanes/ directory contributes its lane files (the
-    population of programmes whose lanes work from lane
+    population of programs whose lanes work from lane
     goal files, not armed todos). A lane file's stop line
     is intake in the todo form — same parse, same entry
     shape, a lane: id. Lane checkpoint aging stays with
-    each programme's own watcher; this leg carries the
+    each program's own watcher; this leg carries the
     stop intake and the population census only."""
     stops = []
     coverage = {}
@@ -355,12 +355,12 @@ def measure_lanes(st):
 def measure_runs(st, now):
     """Non-terminal records aged against evidence/bounds,
     recent terminal records as unconsumed candidates,
-    per-programme active-worker counts, and the per-caller
+    per-program active-worker counts, and the per-caller
     lane roll-up: every caller with a live or stalled run,
     an unconsumed terminal, or any run inside the lane
     lookback is a measured lane in its own right — a lane
     does not leave the measured set because its current
-    phase completed or because no programme register names
+    phase completed or because no program register names
     it.
 
     Unconsumed means the terminal outcome never came home:
@@ -661,7 +661,7 @@ REGISTER_OPEN_STATES = ("ready", "claimed", "doing",
 def measure_register(st, now):
     """The work register in the workbench store
     (register.db, read read-only; the schema subset of
-    workrecord/lib/register/store.py): per-programme
+    workrecord/lib/register/store.py): per-program
     counts and the two gap readings. A claimable row
     (state ready, every prereq done) unclaimed past one
     cadence flags register-ready-unclaimed — the gap
@@ -671,7 +671,7 @@ def measure_register(st, now):
     The counts ride the coverage rows as
     register_open / register_ready / register_doing:
     open register rows are the doing-nothing
-    denominator, so a programme with open rows and no
+    denominator, so a program with open rows and no
     active worker scores idle instead of vanishing.
     A missing store is the register's boot state (the
     workbench service autoinits it on start): the

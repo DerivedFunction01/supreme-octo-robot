@@ -4,11 +4,11 @@
 
 One read of the register through its endpoint client,
 printed as the completion record's headline: one line
-per programme —
+per program —
 
   <slug> open=<n> ready=<n> doing=<n>
 
-— and a total line. A programme's register is its
+— and a total line. A program's register is its
 completion record (the goal completes at zero open
 rows); this print is how the counts are read off the
 register rather than narrated. The client home is the
@@ -48,7 +48,7 @@ client = sys.modules["workrecord_lib.register.client"]
 
 
 def format_rollup(programmes):
-    """The print, pure: per-programme lines in slug
+    """The print, pure: per-program lines in slug
     order, then the total. Counts ride the endpoint's
     own roll-up read (open / ready / doing headline)."""
     lines = []

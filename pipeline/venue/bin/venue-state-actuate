@@ -51,7 +51,7 @@ the two CPU samples) is stamped on the settled record as
 `reaped`; that stamp plus the liveness checker's
 escalation surface is the owning lane's notification. A
 reap that leaves a survivor settles nothing and is
-reported as held. A run whose caller's programme stands
+reported as held. A run whose caller's program stands
 under a reap suspension (venue_actuate's declaration) is
 never reaped: the pass reports it reap-suspended with
 the reason it would have decided, and nothing settles —

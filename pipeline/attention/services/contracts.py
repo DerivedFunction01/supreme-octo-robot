@@ -1,4 +1,4 @@
-"""Programme contracts: the wb-carried goal contract is
+"""Program contracts: the wb-carried goal contract is
 the single source for a declaration's rule text and
 cadence — the registry row points at the contract file
 and the slow loop refreshes the sourced fields from it."""

@@ -5,18 +5,18 @@ comparison, computed from the venue's own records.
 Families come from the runner's runs store
 (pipeline/venue/results/runs, read-only): a run's
 family is its job's workstream stem — the job name
-minus the programme's shared job prefix and minus
+minus the program's shared job prefix and minus
 trailing run-kind segments (the venue's job grammar:
 every job is named <workstream>-<kind>). A family
 counts at an instant on a run in flight or on
 evidence advancing within the contract's window —
 the registry's staffing contract supplies the window
-and the bands; nothing here hardcodes a programme.
-Runs attribute to a programme by caller: a caller
+and the bands; nothing here hardcodes a program.
+Runs attribute to a program by caller: a caller
 base (the part before an optional :lane suffix)
-belongs to the active programme whose slug it names
+belongs to the active program whose slug it names
 or whose slug stem it carries — a specimen-lane caller
-and its lanes belong to the specimen programme. A todo
+and its lanes belong to the specimen program. A todo
 staffed only by a research delegate fires no venue
 runs, so it never enters the family count — the
 contract's delegate rule holds by construction.
@@ -56,7 +56,7 @@ from attention.settings import REPO_ROOT, Settings
 WINDOW_HOURS = 24
 NONTERMINAL_STATES = {"starting", "launching", "polling", "running", "active"}
 DONE_STATUSES = {"done"}
-# The standing evidence window for a programme with
+# The standing evidence window for a program with
 # no ruled staffing contract (the sweep's window);
 # a contract's own window always wins.
 DEFAULT_EVIDENCE_WINDOW_MINUTES = 30
@@ -135,7 +135,7 @@ def _is_run_kind(segment: str) -> bool:
 
 
 def job_prefix(jobs: list) -> str:
-    """The shared job prefix of a programme's jobs,
+    """The shared job prefix of a program's jobs,
     cut at a hyphen boundary (specimen-ci- for the
     specimen fleet's jobs)."""
     names = sorted({j for j in jobs if j})
@@ -165,14 +165,14 @@ def caller_base(caller: str) -> str:
 
 
 def attribute_slug(caller: str, declarations: list) -> str | None:
-    """The active programme a caller belongs to: the
-    caller base names the programme's slug outright,
+    """The active program a caller belongs to: the
+    caller base names the program's slug outright,
     or carries its slug as a prefix, or carries the
-    bare stem when the programme's slug is that stem
-    (specimen-lane → specimen; a hyphenated programme
+    bare stem when the program's slug is that stem
+    (specimen-lane → specimen; a hyphenated program
     claims its full slug, never the bare stem it
     shares with its siblings), or carries one of the
-    stems the programme declares in caller_stems for
+    stems the program declares in caller_stems for
     callers that do not ride the slug (specimen-cust →
     specimen-tenant, platform-caller → platform-repo).
     Longest match wins; an ambiguous stem attributes
@@ -327,7 +327,7 @@ def orphans_at(records: list, now: datetime, window_minutes: float) -> list:
 
 
 def terminal_unconsumed_at(records: list, now: datetime) -> list:
-    """A programme's terminal runs in the shapes the
+    """A program's terminal runs in the shapes the
     terminal-unconsumed class covers — the three
     specimens of the commission:
 
@@ -348,7 +348,7 @@ def terminal_unconsumed_at(records: list, now: datetime) -> list:
 
     A clean complete run never enters; a non-terminal
     record is the orphan class's ground. Whether the
-    owning programme has consumed one is the records
+    owning program has consumed one is the records
     measure's evidence, not the record's — the
     collector's stamp on the record is the recording,
     and recording is not consumption."""
@@ -388,11 +388,11 @@ def terminal_unconsumed_at(records: list, now: datetime) -> list:
 
 
 def families_at(records: list, now: datetime, window_minutes: float) -> dict:
-    """One programme's family facts at an instant:
+    """One program's family facts at an instant:
     the distinct families in flight with their
     sessions and run counts, the per-session
     distribution, and the coordinator/child split
-    (the coordinator base is the programme's modal
+    (the coordinator base is the program's modal
     caller base over the read window; runs under a
     lane suffix or another base are child work)."""
     window = timedelta(minutes=window_minutes)
@@ -441,19 +441,19 @@ def families_at(records: list, now: datetime, window_minutes: float) -> dict:
 
 
 def collect(state: dict, settings: Settings, now: datetime) -> bool:
-    """Snapshot each active colab programme's family
+    """Snapshot each active colab program's family
     facts from the runs store; True when changed. A
-    programme with no contract reads the standing
+    program with no contract reads the standing
     30-minute evidence window."""
     runs_dir = settings.run_records_dir.parent / "runs"
     records = read_run_store(runs_dir, now)
     active = registry.active_declarations()
     # The terminal-unconsumed class measures any
-    # programme that declares it, including one whose
+    # program that declares it, including one whose
     # declaration names no venue while its runs ride
     # the venue under a declared caller stem
-    # (a tenant programme) — attribution is by caller either
-    # way, so those programmes join the snapshot with
+    # (a tenant program) — attribution is by caller either
+    # way, so those programs join the snapshot with
     # terminal facts only.
     terminal_slugs = {
         row["slug"]

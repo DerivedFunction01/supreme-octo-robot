@@ -28,9 +28,9 @@ from attention.services.measure import registry, staffing
 # prerequisites have landed.
 #
 # Addressing: the registry route where the row names
-# a programme (chat → the coordinator's handle,
+# a program (chat → the coordinator's handle,
 # todo → the route's bundle); a row the frontier
-# could not attribute to a programme steers addressed
+# could not attribute to a program steers addressed
 # by the bundle and project it carries — never
 # dropped, never an invented slug — and never
 # escalates, since no registry declaration names a
@@ -45,7 +45,7 @@ STAFFING_RULE_ID = "attention:staffing"
 # gap-closure sweep's classes, homed in the tick —
 # wb is the sender, over the registry route. Each
 # row kind maps to the sweep classes it is: the pass
-# actuates a row only where its programme declares
+# actuates a row only where its program declares
 # one of the row's classes in the registry. The
 # staffing kinds are the staffing pass's own and
 # never actuate twice.
@@ -148,9 +148,9 @@ _STAFFING_CLEARING = (
 
 
 def _staffing_slug(row: dict) -> str | None:
-    """The programme a row names, or None where the
+    """The program a row names, or None where the
     frontier could not attribute it: the row's topic
-    is a programme slug only where the registry
+    is a program slug only where the registry
     declares it."""
     topic = row.get("topic")
     return topic if topic and registry.for_slug(topic) else None
@@ -159,7 +159,7 @@ def _staffing_slug(row: dict) -> str | None:
 def _staffing_cadence(slug: str | None, settings) -> float:
     """Re-post cadence in minutes: the ruled contract's
     reminder cadence where one exists, else the
-    programme's cadence, else the lane default."""
+    program's cadence, else the lane default."""
     if slug:
         contract = registry.staffing_contract_for(slug)
         if contract:
@@ -317,7 +317,7 @@ def _staffing_steer(row: dict, slug: str | None, escalated: bool, bound) -> tupl
 
 def _staffing_route(row: dict, slug: str | None) -> tuple:
     """(handle, target) for one row's steer: the registry
-    route where the row names a programme — a chat route
+    route where the row names a program — a chat route
     resolves to the coordinator's thread, a todo route
     to the route's bundle — else the bundle and project
     the row itself carries."""
@@ -336,7 +336,7 @@ def _staffing_key(row: dict) -> str:
     measure's private `_key` before serving, so the
     actuation keys on kind plus the row's own
     identity — the bundle for a frontier row, the
-    programme topic for a serial row."""
+    program topic for a serial row."""
     identity = row.get("bundle") or row.get("topic") or row.get("handle") or ""
     return f"{row.get('kind')}:{identity}"
 
@@ -496,7 +496,7 @@ def run_sweep_pass(
     row standing in the served view steers its owning
     coordinator, sent by wb over the registry route —
     the gap-closure sweep's classes, homed in the tick.
-    A row actuates only where its programme declares
+    A row actuates only where its program declares
     one of the row's classes; a row the frontier could
     not attribute actuates without a declaration to
     gate it, and never escalates. A row naming a

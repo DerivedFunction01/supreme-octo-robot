@@ -1,6 +1,6 @@
 """Drain leg tests (supervision plan Step 4): the
 continuation pass's drain leg hands each active
-programme's drain declaration fields to the workbench
+program's drain declaration fields to the workbench
 per project and reports a drain that raised or
 archived; a workbench that cannot serve a project
 skips it without failing the pass. The workbench
@@ -89,7 +89,7 @@ class DrainLegTests(unittest.TestCase):
 
     def test_registry_tail_binds_over_the_store_row(self):
         # The Step 1 supervision registry is the tail
-        # set's home: a programme the registry declares
+        # set's home: a program the registry declares
         # hands over its registry tail — the tenant's
         # baked-in tech-debt item included — whatever
         # the store row itself carries.

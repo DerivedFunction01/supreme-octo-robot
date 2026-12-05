@@ -160,7 +160,7 @@ def _decode_shape_at(state: dict, name: str) -> None:
 def assemble_state(db_path) -> dict:
     """The state view the builders read, assembled from
     the store in parts — handlers, freshness, status,
-    catalogs, programmes, items (live and archived; the
+    catalogs, programs, items (live and archived; the
     builders filter), shapes, kv, and the owner-action
     audit. Sends are excluded per plan A2: the view
     carries the empty list the builders expect."""

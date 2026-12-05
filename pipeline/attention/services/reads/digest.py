@@ -305,11 +305,11 @@ def _parked_pull(state: dict, settings: Settings, now: datetime):
 
 
 def _wb_topics(state: dict, settings: Settings, modified: dict, now: datetime) -> dict:
-    """Per-programme workbench evidence for the staffing
-    measure, keyed by programme slug: todo counts summed
-    across the programme's projects — restricted to its
+    """Per-program workbench evidence for the staffing
+    measure, keyed by program slug: todo counts summed
+    across the program's projects — restricted to its
     armed todos while work is live, whole-project once
-    nothing is armed. A programme with no armed entries
+    nothing is armed. A program with no armed entries
     but every todo done still counts — its stage is
     complete and the no-successor row must see it.
     plan_modified is the newest plan change across its
@@ -438,11 +438,11 @@ def _wb_facts_from_snapshot(state: dict, now: datetime):
 
 
 def _programme_entries(state: dict) -> list:
-    """The digest's programme entries: the declared
+    """The digest's program entries: the declared
     rows, each carrying its lane block where the
-    programme's registry contract names a staffable
+    program's registry contract names a staffable
     queue (the staffing measure's serve assembly,
-    staffing.lane_blocks) — a programme with no
+    staffing.lane_blocks) — a program with no
     queue named carries no lane_block key at all, so
     the block's absence reads as honest absence."""
     blocks = staffing.lane_blocks(state)

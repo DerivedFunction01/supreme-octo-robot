@@ -18,25 +18,25 @@ the Digest's form.
 Staffing is measured against live venue capacity and
 surfaced repeatedly until it is staffed. An
 acknowledgement never clears a row; only a later measure
-showing the programme staffed does. The evaluator serves
+showing the program staffed does. The evaluator serves
 one row per finding, in these families:
 
-- **Child-worker counts** — a programme's workers are
-  counted split by attribution: runs by the programme's
+- **Child-worker counts** — a program's workers are
+  counted split by attribution: runs by the program's
   own coordinator callers, and child workers run by every
   other caller attributed to it. A coordinator fielding
-  no child workers while its programme has parallel work
+  no child workers while its program has parallel work
   is the defect in its pure form.
 - **Fleet-idle** — a live session carrying no runs while
-  any programme is understaffed, or while runs queue on
+  any program is understaffed, or while runs queue on
   another session, is a fleet-level row of its own.
 - **Idle-unlanded** — work done in the record while the
   status stays non-terminal: idle with unlanded work,
   carrying the minutes since the last activity evidence.
-- **No-successor** — a programme done (or its referenced
+- **No-successor** — a program done (or its referenced
   plan derived done) while its project holds approved
   unstarted plans and it fields no workers, until a
-  successor is staffed or the programme closes.
+  successor is staffed or the program closes.
 - **Record-gap** — no lane is called idle from its record
   alone: the measure cross-checks run records and the
   work record's stamps on its referenced plans first.
@@ -47,7 +47,7 @@ one row per finding, in these families:
 - **Timed escalation** — a row starts in the lane's
   hands; still unstaffed after one hour it escalates to
   main and stays escalated until a measure shows the
-  programme staffed.
+  program staffed.
 - **Dispatch-failure actuation** — a supervision steer
   that cannot reach an agent able to act is itself a
   defect after one failed cycle (`attn dispatch fail`);
@@ -157,7 +157,7 @@ copied — there is no main triage step.
   `artifact/client/src/views/attention/digest.tsx`)
   is grouped sections, not a feed: the digest windows and
   the next window; the owner-placed sections; stalled
-  items; the staffing measure and programme lanes;
+  items; the staffing measure and program lanes;
   handlers grouped by topic, each lane carrying its quick
   verbs; parked plans; and the include switches
   (decisions waiting, waiting on others, FYI items) that

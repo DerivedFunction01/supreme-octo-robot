@@ -6,7 +6,7 @@ The decision leaf is shared (venue_actuate.reap_decisions,
 read with pidless=True — a Colab state file carries no
 process table, so its jobs stand pidless by construction).
 The leaf's reap suspension rides with it: a run whose
-caller's programme the declaration suspends is never
+caller's program the declaration suspends is never
 reaped on this leg either, and the pass names it
 reap-suspended in its results, in the local pass's form.
 What differs is only transport and settlement evidence:

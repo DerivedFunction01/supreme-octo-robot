@@ -59,7 +59,7 @@ def specimen_state(now, idle_minutes=52):
     """The served-view state at a specimen instant:
     capacity from the era's two live sessions, family
     facts computed from the recorded runs alone, and
-    the programme's open work armed — including a
+    the program's open work armed — including a
     research-delegate-only todo, which fires no venue
     runs and so must not count toward concurrency."""
     facts = venue.families_at(specimen_records(now), now, 30)
@@ -216,7 +216,7 @@ class FamilyDerivation(unittest.TestCase):
             venue.attribute_slug("specimen-lane", declarations),
             "specimen",
         )
-        # Declared caller stems: a programme whose
+        # Declared caller stems: a program whose
         # runs ride a caller that is not its slug stem
         # attributes by its registry declaration.
         self.assertEqual(
@@ -236,9 +236,9 @@ class FamilyDerivation(unittest.TestCase):
 
 def queue_state(families):
     """A synthetic venue snapshot for the specimen
-    programme, in the served shape: the named
+    program, in the served shape: the named
     families in flight on the named sessions, the
-    programme's open work armed."""
+    program's open work armed."""
     now = at(15, 22)
     state = {
         "armed_rows": [
@@ -586,7 +586,7 @@ class FrontierComparison(unittest.TestCase):
         # seed: the supervision bundle is served under
         # "specimen-viewer" while its armed rows key
         # "specimen-record" — both names declared for the
-        # programme, so the collector attributes the
+        # program, so the collector attributes the
         # bundle to specimen-platform instead of
         # leaving the row slug-null.
         import tempfile
@@ -662,7 +662,7 @@ def _record(run_id, state, started, finished, caller="speciment-cust"):
 
 class TerminalUnconsumed(unittest.TestCase):
     """The terminal-unconsumed class: a terminal failed
-    run the owning programme's own records never cite
+    run the owning program's own records never cite
     in that state.
     The specimen shape is specimen-reformed-gate-
     20261121T005537Z — terminal FAILED, recorded by

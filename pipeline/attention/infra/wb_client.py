@@ -1,7 +1,7 @@
 """The workbench surface client: read-time pulls, plus
 the one actuation the supervision plan assigns the
 tick — the drain pass (Step 4), a POST that hands the
-workbench this tick's programme declarations and lets
+workbench this tick's program declarations and lets
 its own detector run (the minting and archiving happen
 workbench-side, through the writer path; this client
 still stores nothing itself).
@@ -58,7 +58,7 @@ def _post(base_url: str, path: str, payload: dict, timeout: float) -> dict:
 
 def run_drain(base_url: str, project: str, programmes: list, timeout: float) -> dict:
     """One drain pass for a project: the response carries
-    one outcome per programme (drained bundles, raised
+    one outcome per program (drained bundles, raised
     tail todos, archived trees)."""
     path = "/api/projects/" + urllib.parse.quote(project, safe="") + "/drain"
     return _post(base_url, path, {"programmes": programmes}, timeout)

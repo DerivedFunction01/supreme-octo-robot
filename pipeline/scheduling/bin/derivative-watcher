@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""A programme's external watcher (SPEC.md S8): a
-scripted scheduler bin on the programme's 15-minute lane
+"""A program's external watcher (SPEC.md S8): a
+scripted scheduler bin on the program's 15-minute lane
 interval. It is not an agent conversation; it reads only
-records and actuates in the same cycle. The programme it
+records and actuates in the same cycle. The program it
 watches is a deployment binding — the routes file's
 programme_root, or the DERIVATIVE_WATCHER_PROGRAMME env
 override — never a literal in this tracked bin.
 
-Reads, all from the programme repo (its root re-pointable
+Reads, all from the program repo (its root re-pointable
 by env for tests):
 - the lane roster: lanes/*.md, one goal file per lane;
 - lane records under harvest/ and pricing/ (pass reports,
@@ -54,8 +54,8 @@ The coordinator lane's own orders route to main.
 
 The watcher is watched: every cycle appends one heartbeat
 record to its state and mirrors the same record to
-harvest/watcher-status.jsonl in the programme repo, so
-the programme's own records carry the watcher's state; a
+harvest/watcher-status.jsonl in the program repo, so
+the program's own records carry the watcher's state; a
 cycle that finds the previous heartbeat more than two
 cycles stale plants a watcher-defect escalation to the
 main chat (handle main) in that same cycle. A mirror
@@ -83,7 +83,7 @@ PIPELINE_ROOT = HERE.parents[2]  # pipeline
 REPO_ROOT = HERE.parents[3]
 WS_ROOT = REPO_ROOT.parent
 
-CADENCE_S = 900  # the programme's 15-minute lane interval
+CADENCE_S = 900  # the program's 15-minute lane interval
 CALLER = "derivative-watcher"
 
 # S7's enumerated exploration forms, as match keys: a
@@ -112,11 +112,11 @@ def _env_path(name, default):
 
 
 def programme_root():
-    """The watched programme's checkout: the env override
+    """The watched program's checkout: the env override
     wins; else the routes file's programme_root (the
     untracked binding layer — a workspace-relative name
     resolves against the workspace root); absent both,
-    refuse by name. There is no built-in programme."""
+    refuse by name. There is no built-in program."""
     override = os.environ.get("DERIVATIVE_WATCHER_PROGRAMME")
     if override:
         return Path(override)
@@ -195,7 +195,7 @@ def load_routes():
     return data if isinstance(data, dict) else {}
 
 
-# -- programme records ------------------------------------
+# -- program records ------------------------------------
 
 
 def discover_lanes(root):

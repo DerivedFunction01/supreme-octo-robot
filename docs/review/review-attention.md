@@ -16,7 +16,7 @@ Findings first:
    Digest, and the handlers surface become the attention
    app over their served shapes.
 2. **Every registry attention owns is runtime state in
-   that one untracked file.** Handlers, programmes,
+   that one untracked file.** Handlers, programs,
    rules, templates, status codes, wait classes, item
    kinds, action rules — all live in the single state
    store, written through the API, seeded from code
@@ -31,7 +31,7 @@ Findings first:
    (request time); continuation dispatch acts on the
    60-second tick; its inputs are collected on a slow
    loop: panel capacity, worktree presence, lane-record
-   checkpoints, programme contracts. Its five inputs —
+   checkpoints, program contracts. Its five inputs —
    armed rows, status posts, runner run records, panel
    capacity, lane record files — come from four repos'
    territory. The pipeline shape keeps the three clocks
@@ -126,7 +126,7 @@ fielded lanes — measured at adoption), owner-waiting and
 owner-waiting-unanswered, armed-unposted,
 unlanded-claim, unarmed-work, steer-undeliverable.
 
-**Cadence rule.** The cadence is per-programme else the
+**Cadence rule.** The cadence is per-program else the
 service default. Two missed intervals is the recurring
 bound: an armed row with no status post naming its todo,
 a lane record whose latest conforming checkpoint line is
@@ -139,12 +139,12 @@ in the evaluator at all. The only memory is first-seen
 stamps used for stall duration and escalation timing; a
 row the measure no longer raises disappears and its
 stamp is deleted. A row escalates to main when its age
-passes the programme's escalation bound; phantom-stop
+passes the program's escalation bound; phantom-stop
 and steer-undeliverable escalate immediately;
 owner-waiting rows are addressed to main from the first
 cycle past cadence.
 
-**Worktree presence.** Every declared programme's
+**Worktree presence.** Every declared program's
 worktree roots are measured (tip, dirty, landed = HEAD
 is ancestor of main). A terminal claim beside unlanded
 trees is an unlanded-claim row — the claim is reported
@@ -152,9 +152,9 @@ against the tree, not taken; standing trees with no
 armed row and no live lane are unarmed-work.
 
 **Continuation (the evaluator acting).** On the tick,
-trigger rows, stalled fulfillments, and idle programmes
+trigger rows, stalled fulfillments, and idle programs
 convert into continuation sends through the ledger,
-repeating on the programme's cadence until the measure
+repeating on the program's cadence until the measure
 clears; a prior undelivered ping blocks a twin mint;
 void blocked claims also raise defect items. Pings to
 retired handlers are never minted.
@@ -212,8 +212,8 @@ retired handlers are never minted.
 ## Cross-cutting contracts designed locally
 
 - **The handler registry.** Handle → thread is the
-  routing half; programme membership lives on the
-  programme declaration's handles list, not on the
+  routing half; program membership lives on the
+  program declaration's handles list, not on the
   handler. Written only through the API (upsert, omitted
   fields preserved). **Untracked and unseeded**: the live
   registry exists only inside the state store; the
@@ -222,7 +222,7 @@ retired handlers are never minted.
   store. The merged contract therefore carries an
   explicit store-migration + seed/export step, or the
   directory is lost in transit.
-- **The programme registry** (the supervision directory
+- **The program registry** (the supervision directory
   proper). Declarations carry slug, label, handles,
   cadence, staffing band, escalation bound, venue,
   worktree roots, record locations, contract path, and
@@ -231,7 +231,7 @@ retired handlers are never minted.
   fields are *sourced*: rule text and cadence refresh
   from the work-record-carried goal contract at the
   contract path — the goal record owns the contract
-  fields, the programme registry is its directory
+  fields, the program registry is its directory
   projection.
 - **The armed-row consumption contract.** Rows are
   globbed from the armed dir on every tick. Join keys:
@@ -261,7 +261,7 @@ retired handlers are never minted.
   writes and apps stay render-only (plan §4.6).
 - **Seed/example pattern — the weak sibling.** Settings
   are env-only; there is no tracked example for the
-  store, the handlers, or the programmes. Against the
+  store, the handlers, or the programs. Against the
   platform config pattern (plan §4.4), attention is the
   repo with nothing to contribute and everything to gain.
 
@@ -297,7 +297,7 @@ retired handlers are never minted.
   structure that pull is a work-record pipeline feed, or
   the app keeps a private workbench client and the
   overlap survives consolidation. (d) *Goal contracts*:
-  programme declarations source rule text and cadence
+  program declarations source rule text and cadence
   from work-record-carried contract files — attention's
   registry already defers part of its truth to the work
   record. (e) *Status vocabulary*: attention's registry
@@ -356,10 +356,10 @@ in transit:
 - **Status-post form**: grouped form with absent-not-
   empty groups; refs as references only; sticky
   owner-waiting declarations.
-- **Programme declaration fields**, including
+- **Program declaration fields**, including
   contract-sourced rule text and cadence.
 - **Staffing row kinds, labels, and escalation-memory
-  semantics**: first-seen stamps, per-programme
+  semantics**: first-seen stamps, per-program
   escalation bound, only a fresh measure clears.
 - **Push-fact measurement**: the five fact states
   (current / superseded / pushed / gone /
@@ -373,7 +373,7 @@ in transit:
 ## Risks the consolidation carries
 
 - **Overlay capture is existential** (Finding 2): the
-  live handlers, programmes, rules, templates, vocab
+  live handlers, programs, rules, templates, vocab
   additions, presence, and queue exist only in the one
   store — migrate the file verbatim or the product
   restarts empty and the owner's runtime-written rules
@@ -387,7 +387,7 @@ in transit:
   pipeline/app process split introduces concurrency the
   derivations were never written against.
 - **Paths out of the repo are data.** Run-records dir,
-  programme worktree roots, record locations, and
+  program worktree roots, record locations, and
   contract paths point into sibling repos and goal
   workspaces; they live in settings and registry rows,
   so a repo move silently re-points or breaks the

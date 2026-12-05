@@ -5,7 +5,7 @@ record (the enforcement half of local_test_watch.py).
 Detection alone pooled findings in the scheduler outbox,
 acked unseen (audit S-5) — a flag explained in a relay
 note was closed with its reason nowhere on record (the
-programme flags). This module is the
+program flags). This module is the
 consumer the watcher was missing, kept mechanical: fixed
 branches on recorded fields, no content judgment.
 
@@ -18,7 +18,7 @@ Three pieces:
   the attention package's own ingest validation, over the
   migrated store the attention service serves. The item is
   posted under the registered `main` handle, carries
-  kind=defect, names the programme (repo root segment),
+  kind=defect, names the program (repo root segment),
   the process (kind, runner, argv, cwd), and the venue
   state at flag time (mode, live session count, load,
   first-seen stamp) in its title, and carries the defect
@@ -78,7 +78,7 @@ def item_id(sig):
 
 
 def repo_segment(cwd, workspace):
-    """The programme name: the finding's repo root segment
+    """The program name: the finding's repo root segment
     under the workspace (the attention `repo` field's own
     shape — one segment, never a path)."""
     rel = os.path.relpath(cwd, workspace)
@@ -87,7 +87,7 @@ def repo_segment(cwd, workspace):
 
 def build_item_payload(sig, finding, programme, thread_label,
                        mode, live_count, load, at):
-    """The defect item as data: programme, process, and
+    """The defect item as data: program, process, and
     venue state at flag time, in the post shape the
     attention ingest validates."""
     argv_text = " ".join(finding["argv"])
@@ -165,7 +165,7 @@ def is_explained(record, sig):
 
 def open_entry(record, sig, finding, programme, at, outcomes):
     """Born (or refreshed) when a defect is raised: the
-    finding, the programme, and this raise's routing
+    finding, the program, and this raise's routing
     outcomes, so the record shows what was sent where."""
     entries = record.setdefault("dispositions", {})
     entry = entries.get(sig)

@@ -1,4 +1,4 @@
-"""The unlanded class: a build a programme's own
+"""The unlanded class: a build a program's own
 record claimed complete, measured against main's
 ancestry — the claim is the checkpoint's word, the
 measure is git. Pins: the claim parser (a checkpoint
@@ -140,7 +140,7 @@ class ParseStampCase(unittest.TestCase):
 
 
 class FailedReadRecoveryCase(unittest.TestCase):
-    """The capacity-freeze case: a programme
+    """The capacity-freeze case: a program
     whose workbench read fails keeps its prior claims
     — the recovery loop re-parses each prior entry's
     claimed_at, which the store's decoder has already

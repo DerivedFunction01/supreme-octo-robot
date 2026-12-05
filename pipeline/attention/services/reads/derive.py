@@ -50,11 +50,11 @@ def _entries_for_handle(state: dict, handle: str) -> list:
     """The armed entries a handler's derived block reads:
     entries the handle names directly (an armed row's
     own handle is its todo id), or the entries of the
-    programme the handle belongs to — its coordinator
-    handle, or a lane handle carrying the programme's
+    program the handle belongs to — its coordinator
+    handle, or a lane handle carrying the program's
     slug stem. An armed row names its todo, never a
     posting lane, so the lane is resolved through the
-    programme, not the row."""
+    program, not the row."""
     rows = state.get("armed_rows") or []
     direct = [e for e in rows if ((e.get("row") or {}).get("handle") or "") == handle]
     if direct:

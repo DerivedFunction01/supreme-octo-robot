@@ -1,5 +1,5 @@
-"""Pins for bin/derivative-watcher, a programme's SPEC
-S8 external watcher: fixture programme
+"""Pins for bin/derivative-watcher, a program's SPEC
+S8 external watcher: fixture program
 trees in scratch, fixed clocks, a fake poster seam —
 the zero-staffed clean run, the past-interval replacement,
 the hand-back checklist returns, the next-step commission,
@@ -54,7 +54,7 @@ class WatcherCase(unittest.TestCase):
               "# Lane 01-coordinator — Coordinator / watcher seat\n")
         write(self.prog / "lanes" / "04-ir-cascade.md",
               "# Lane 04-ir-cascade — IR cascade\n")
-        # Goal files predate the programme's start: aged, so
+        # Goal files predate the program's start: aged, so
         # both lanes read dormant until a record or a fresh
         # checkpoint staffs them.
         aged = (NOW - timedelta(hours=2)).timestamp()

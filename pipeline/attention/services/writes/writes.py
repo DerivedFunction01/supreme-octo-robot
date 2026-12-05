@@ -494,8 +494,8 @@ def record_verification(state: dict, payload: dict, now: datetime) -> dict:
 
 
 def upsert_programme(state: dict, payload: dict) -> dict:
-    """A programme declaration: the registry row a
-    programme onboards with — handles, cadence, band,
+    """A program declaration: the registry row a
+    program onboards with — handles, cadence, band,
     escalation, venue, rule text, worktree roots."""
     errors: list = []
     slug = payload.get("slug") or ""

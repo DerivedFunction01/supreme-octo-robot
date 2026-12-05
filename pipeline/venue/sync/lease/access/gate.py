@@ -82,7 +82,7 @@ def check_session_admission(repo: Path, shape_id: str, via: str | None = None, s
     decision. The declared work class does, for the standard
     shape alone: thread-bound and light-compute work (the
     policy's standard_work_classes) rides standard sessions
-    under any programme; compute-bound work keeps High-RAM.
+    under any program; compute-bound work keeps High-RAM.
 
     Bypass: the env claim names a whitelisted bypass actor; the
     panel claim additionally requires the via tag to corroborate

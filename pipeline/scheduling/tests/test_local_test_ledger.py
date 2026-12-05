@@ -107,7 +107,7 @@ class LedgerConsultCase(unittest.TestCase):
     def test_sched_exec_gate_repro_is_not_covered(self):
         # The swallowed-gate miss, pinned: a check.py gate routed
         # through sched exec (bash -c wrapper, the verbatim
-        # command as the op target, a programme-slug caller)
+        # command as the op target, a program-slug caller)
         # matched the old consult on every token and was
         # swallowed as ops-route — no disposition, no item.
         # It must now take the defect path end to end.

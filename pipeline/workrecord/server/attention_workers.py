@@ -16,7 +16,7 @@ _digest_pass) re-homed onto the B1 store
   its own rows: a collector whose snapshot did not
   change writes nothing, and no other row is touched.
   The contracts sync's one non-shape output, the
-  programmes catalog, replaces only that catalog kind.
+  programs catalog, replaces only that catalog kind.
   A failed pass lands nothing and records the failure
   in the capacity_pass_error shape, the legacy merge
   discipline's shape.
@@ -185,7 +185,7 @@ def measure_pass(db_path, *, settings=None, now=None) -> dict:
     # runs when the capacity pair moved, a failure
     # record stands, or any collector reported change;
     # it writes the capacity pair, each flagged
-    # collector's own snapshot, the programmes catalog
+    # collector's own snapshot, the programs catalog
     # when the contracts sync moved, and clears the
     # failure record — a collector that merely touched
     # its snapshot without reporting change (a setdefault

@@ -444,7 +444,7 @@ def terminal_stale_never_evidenced() -> list[dict]:
     record — starves its tail. The read is owed: this pass
     once wrote records off read-free on their own clocks,
     and the verdict was false over every completed run it
-    met (a consumer programme's gates and probes: exit
+    met (a consumer program's gates and probes: exit
     files standing, records orphaned as dispatch-blocked)
     — a past-bound set is small, and one read per record
     is the price of the record's truth. "starting" records

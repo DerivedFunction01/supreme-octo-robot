@@ -1,4 +1,4 @@
-"""Lane record locations: a programme declares where
+"""Lane record locations: a program declares where
 its lanes keep their run-log records; their conforming
 progress-checkpoint lines are lane evidence alongside
 the posts, snapshotted for the measure on the slow loop.
@@ -27,7 +27,7 @@ CHECKPOINT = re.compile(r"progress-checkpoint:\s*(\S+)")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-]*?-\d{8}T\d{6}Z(?:-\d+)?")
 # The words that make a citation a citation of the
 # run's terminal state rather than of its launch:
-# a programme record naming a run beside one of
+# a program record naming a run beside one of
 # these has registered how the run ended.
 TERMINAL_TOKENS = re.compile(
     r"fail|terminal|exit|verdict|dispos|abandon|collect|orphan", re.IGNORECASE
@@ -100,7 +100,7 @@ def _files(locations: list) -> list[Path]:
 
 def collect(state: dict, now: datetime) -> bool:
     """Refresh the record snapshot for every declared
-    programme; True when the snapshot changed."""
+    program; True when the snapshot changed."""
     snapshot: dict = {}
     for programme in programmes.declarations(state):
         locations = programme.get("record_locations") or []
@@ -125,13 +125,13 @@ def collect(state: dict, now: datetime) -> bool:
 
 
 def cited_terminal_runs(text: str) -> set:
-    """The run ids one programme record cites in
+    """The run ids one program record cites in
     their terminal state: a run id on a line that
     also carries a terminal token. A citation of a
     launch (the id alone, or beside start/fire words)
     is not consumption — the gap this class answers
     is a terminal state recorded by the runner and
-    never registered by the owning programme."""
+    never registered by the owning program."""
     found = set()
     for line in (text or "").splitlines():
         if not TERMINAL_TOKENS.search(line):
@@ -152,9 +152,9 @@ def _tail_text(path: Path) -> str:
 
 
 def collect_consumption(state: dict, settings: Settings, now: datetime) -> bool:
-    """Snapshot, per declared programme, the terminal
+    """Snapshot, per declared program, the terminal
     runs its own records have consumed: run ids cited
-    in a terminal state across the programme's
+    in a terminal state across the program's
     workbench todo titles and bodies and its declared
     record-location files. The runner's own records
     are never a source here — the collector's stamp
@@ -191,7 +191,7 @@ def collect_consumption(state: dict, settings: Settings, now: datetime) -> bool:
 
 
 def claimed_builds(text: str) -> list:
-    """The completion claims one programme record
+    """The completion claims one program record
     makes: a progress-checkpoint line carrying a
     completion token and naming a commit. The claim's
     instant is the line's own checkpoint stamp — the
@@ -272,14 +272,14 @@ def _note_claim(claims: dict, claim) -> None:
 
 
 def collect_unlanded(state: dict, settings: Settings, now: datetime) -> bool:
-    """Snapshot, per declared programme, the builds
+    """Snapshot, per declared program, the builds
     its own records claim complete, each measured
     against main: the unlanded class's facts. The
-    claim is the programme's checkpoint word; the
+    claim is the program's checkpoint word; the
     landed flag is git ancestry at collect time, so
     a row clears on the landing itself, never on a
     later checkpoint's say-so. The earliest claim of
-    a commit starts its clock. A programme whose
+    a commit starts its clock. A program whose
     workbench read fails keeps its prior claims (the
     consumption collector's discipline); a claim
     whose repo cannot be derived stays unmeasured."""
@@ -323,7 +323,7 @@ def collect_unlanded(state: dict, settings: Settings, now: datetime) -> bool:
                 if entry.get("repo"):
                     repos[entry["sha"]] = entry["repo"]
         # wb-only claims measure against the repo of
-        # any record file the programme declares.
+        # any record file the program declares.
         fallback_repo = next(iter(repos.values()), None)
         entries = []
         for sha, claimed_at in sorted(claims.items(), key=lambda kv: kv[1]):
@@ -367,7 +367,7 @@ def _goals_file() -> Path:
 
 def collect_goals(state: dict, now: datetime) -> bool:
     """Snapshot the goal store's owner-waiting
-    declarations per programme, from each goal record's
+    declarations per program, from each goal record's
     latest post — the declaration is sticky in the store
     until an explicit null clears it. A missing store
     file is honest absence: no declarations, not an

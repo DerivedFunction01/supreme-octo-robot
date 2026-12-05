@@ -10,10 +10,10 @@ write, 404 missing row, 409 state conflict).
 
 - GET  /api/v1/register/programmes
 - POST /api/v1/register/programmes          {slug}
-- GET  /api/v1/register/items?programme=&state=
+- GET  /api/v1/register/items?program=&state=
 - GET  /api/v1/register/items/{id}
 - GET  /api/v1/register/items/{id}/events
-- POST /api/v1/register/items               {programme, title, ...}
+- POST /api/v1/register/items               {program, title, ...}
 - POST /api/v1/register/items/{id}/claim    {lane, checkpoint_due}
 - POST /api/v1/register/items/{id}/checkpoint {checkpoint_due, note}
 - POST /api/v1/register/items/{id}/transition {to, citation, ...}
@@ -23,7 +23,7 @@ audit events attribute the write to (the lane CLI's
 caller name rides it, S2). Autoinit (plan §2.5) is the
 store's own connect: init_store() runs at mount, so a
 service start creates/migrates the DB with no manual
-step, and a programme's space auto-creates on its
+step, and a program's space auto-creates on its
 first discovery POST or first item write.
 """
 

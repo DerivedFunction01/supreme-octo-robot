@@ -2,7 +2,7 @@
 (plan §4.1, contract 01).
 
 Every actor the harness can name — thread caller, machinery
-caller, token caller, attention handle, programme — resolves
+caller, token caller, attention handle, program — resolves
 in this one store, in one of three caller natures that are
 never blurred; the external actors (an agentic platform or
 a dumb machine) register alongside them in the harness,
@@ -17,7 +17,7 @@ card-watch seam in `cards/`. Its parts:
   file (untracked, seeded under contract 04's seed/example
   pattern) holding the thread-caller file form, the
   token-caller map, the routing tables, the handler /
-  programme directory rows, and the harness / broker /
+  program directory rows, and the harness / broker /
   watch-target registration rows. Writes ride the unified
   writer (contract 15).
 - `callers` — the thread/machinery claim semantics (RUN3,
@@ -33,7 +33,7 @@ card-watch seam in `cards/`. Its parts:
   the liveness escalation resolve against (SCH8's table
   half): bridge-wake owners, notify routes, and the
   restart-reconcile owners table with its own grammar.
-- `directory` — attention's handler + programme registries
+- `directory` — attention's handler + program registries
   (§9.1): the shell's programme/lane directory and the
   supervision directory proper, in the seed/export form
   contract 01 gives them at this step.
@@ -49,7 +49,7 @@ card-watch seam in `cards/`. Its parts:
   from the S1 overlay capture only, never from the tracked
   examples; export writes the store back out as the eight
   per-form files (callers, connector-callers, the three
-  routing tables, handlers, programmes, and
+  routing tables, handlers, programs, and
   harness-bindings).
 - `config` — this package's own settings under the unified
   config contract (§4.4): env > live > defaults, with

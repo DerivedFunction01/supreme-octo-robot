@@ -226,7 +226,7 @@ def test_saturated_outranks_job_states():
 def test_saturation_floor_is_the_system_reserve():
     # Capacity 800: the ratio's line is 680, the reserve
     # floor is 800 - 128 = 672. A table at 675 reads
-    # saturated on the floor alone — programme work is
+    # saturated on the floor alone — program work is
     # refused while the free remainder is inside the
     # reserve, whatever the ratio's line says.
     prev = _sample([], at=T_PREV, pids_current=660, pids_declared=800)

@@ -86,7 +86,7 @@ not only the armed rows above:
 
 1. armed rows (this contract),
 2. status posts (below),
-3. programme declarations (contract 01),
+3. program declarations (contract 01),
 4. runner run records + panel capacity — two pipeline
    feeds: run records from the runner's results directory,
    capacity/specs from the panel's served state,
@@ -101,7 +101,7 @@ at Digest assembly, **act** on the 60-second tick
 (continuation), **collect** on the slow loop.
 
 **Cadence and stall rule (ATT12):** the cadence is
-per-programme (`cadence_minutes` on the declaration) else
+per-program (`cadence_minutes` on the declaration) else
 the 15-minute service default; **two missed intervals** is
 the recurring bound — an armed row older than 2× cadence
 with no status post naming its todo is `armed_unposted`; a
@@ -110,7 +110,7 @@ line is older than 2× cadence is a `record_gap`. Rows are
 re-derived from current evidence at every assembly —
 **only a fresh measure clears**; there is no ack path in
 the evaluator. A row escalates to `main` when its age
-passes the programme's `escalation_hours` (default 1 h);
+passes the program's `escalation_hours` (default 1 h);
 `phantom_stop` and `steer_undeliverable` escalate
 immediately. Staffing row kinds are a closed vocabulary:
 understaffed, fleet_idle, record_gap,

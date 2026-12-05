@@ -1,5 +1,5 @@
 id: gap-overview
-title: Gap-closure no-progress overview (every 5m) — one scripted pass over the ground-truth stores the gap-closure sweep measures from (the work record's armed rows and their todo files' checkpoint stamps, the venue run-record store, the attention system's registers, the sampler's venue-state files), writing state/gap-overview/overview.json with the flagged set (items past their interval, with ages), declared-stop intake, terminal-unconsumed candidates, per-programme coverage counts, and expectation checks against the previous overview — the measure the sweep's agent pass consumes, so the agent spends itself only on judgment and actuators
+title: Gap-closure no-progress overview (every 5m) — one scripted pass over the ground-truth stores the gap-closure sweep measures from (the work record's armed rows and their todo files' checkpoint stamps, the venue run-record store, the attention system's registers, the sampler's venue-state files), writing state/gap-overview/overview.json with the flagged set (items past their interval, with ages), declared-stop intake, terminal-unconsumed candidates, per-program coverage counts, and expectation checks against the previous overview — the measure the sweep's agent pass consumes, so the agent spends itself only on judgment and actuators
 kind: scripted
 status: active
 cadence:

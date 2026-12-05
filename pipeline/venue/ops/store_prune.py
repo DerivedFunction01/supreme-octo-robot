@@ -30,7 +30,7 @@ in order:
      e.g. lane01-tree-<hash>.tar.gz) and snapshot bundles in
      the same staging subdirs (var/*/*.bundle), past the
      same 48 h floor — formation staging a lane dropped
-     in the store's own namespace (a programme's
+     in the store's own namespace (a program's
      gate-staging pattern); class 2's rationale (every launch rebuilds
      its own from the source repo, which holds the truth)
      applies to the bundles, and the top-level class's
@@ -76,7 +76,7 @@ Undeclared staging is unchanged.
 
 Never touched: run and transfer RECORDS (results/runs,
 results/xfers — metadata and verdicts are the evidence the
-programmes cite), lease records, anything a non-terminal
+programs cite), lease records, anything a non-terminal
 run or a fresh non-terminal transfer references, declared
 staging of a live job, anything younger than the class
 floors, and anything outside the classes above. The prune

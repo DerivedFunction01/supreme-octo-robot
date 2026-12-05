@@ -306,10 +306,10 @@ carry the operative clauses.
 - Status-post form: grouped form with absent-not-empty
   groups; refs as references only; sticky `owner_waiting`
   declarations.
-- Programme declaration fields, including
+- Program declaration fields, including
   contract-sourced `rule_text` / `cadence_minutes`.
 - Staffing row kinds, labels, and escalation-memory
-  semantics: first-seen stamps, per-programme escalation
+  semantics: first-seen stamps, per-program escalation
   bound, only a fresh measure clears.
 - Push-fact measurement: the five fact states (current /
   superseded / pushed / gone / unverifiable), measured
@@ -358,19 +358,19 @@ traces every §2 preserve item to a contract clause.
    callers (operator-written), machinery callers (code
    constants), token callers (hash-only) — and the
    seed/example pattern intact. Attention's handler
-   registry and programme registry join it (§8): neither
+   registry and program registry join it (§8): neither
    had a file form — both were API-written rows in the one
    untracked store — so the contract carries an explicit
    store-migration + seed/export step, and the registries
    now have the seed/export form they never had. The
-   programme registry (cadence, band, escalation, venue,
+   program registry (cadence, band, escalation, venue,
    roots) is the supervision directory; its
    contract-sourced fields (`rule_text`,
    `cadence_minutes`) are owned by the goal record (§4.11)
    and the registry is its directory projection.
    **Canonical owner:** the pipeline registry
    (`pipeline/registry`) — one directory for callers,
-   handles, programmes, and caller→chat routing; all four
+   handles, programs, and caller→chat routing; all four
    apps consume it, none keeps a local copy.
 2. **Machine-entry writer contract** — the scheduler
    registry has two machine writers: the workbench harness
@@ -584,7 +584,7 @@ traces every §2 preserve item to a contract clause.
     compare-and-swap rides the stamps the served shapes
     already carry. Scope stops at this machine:
     venue-session files write locally there, other
-    programmes' repos are never write targets, and
+    programs' repos are never write targets, and
     developer shell writes are not app writes.
     **Canonical owner:** the pipeline platform — the
     scheduler `/ops` implementation is its base; every
@@ -769,11 +769,11 @@ reopening a pipeline contract:
 - **Registry (§4.1): confirmed, with the form delta
   carried.** The handler registry is the shell's
   programme/lane directory and the dispatch target
-  source; the programme registry is the supervision
+  source; the program registry is the supervision
   directory proper. Both had no file form; the merged
   contract's store-migration + seed/export step (§4.1)
   is how they landed, re-seeded from the overlay capture.
-  The goal record owns the contract fields; the programme
+  The goal record owns the contract fields; the program
   registry is its directory projection — declaration
   fields live in the registry, contract fields are
   sourced from the record, never duplicated.
@@ -787,7 +787,7 @@ reopening a pipeline contract:
   it.
 - **Evaluator as pipeline: confirmed, five inputs, three
   clocks.** The evaluator reads five inputs — armed rows,
-  status posts, programme declarations, runner run
+  status posts, program declarations, runner run
   records + panel capacity, and lane record/worktree
   snapshots. The snapshot contracts (capacity, worktree,
   record, armed) are pipeline feeds; the evaluator's one
@@ -897,7 +897,7 @@ The consolidation's fold, stated as the present surface:
 what six stores held apart: the scheduler connector
 caller registry, the runner caller registry, both
 caller→chat routing tables, and attention's handler and
-programme registries. Attention's rules registry folds
+program registries. Attention's rules registry folds
 into the evaluator's rule set; its templates migrate as
 data; its vocabulary registry folds into the §4.6
 vocabulary contract. The armed-row file registry is

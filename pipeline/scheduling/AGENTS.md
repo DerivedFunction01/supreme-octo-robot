@@ -55,7 +55,7 @@ The full generic supervision text lives in `docs/supervision-rules.md`; read it 
   a declaration in the untracked overlay (`jobs-overlay/`),
   never a tracked-tree change: `jobs/` carries the generic
   system set only, and it does not grow by job creation.
-  Instance jobs — any job owned by a programme, a client,
+  Instance jobs — any job owned by a program, a client,
   or a personal workflow — are declared in the overlay
   however useful or permanent they are. The gate's
   register-required leg bounds the tracked set by each

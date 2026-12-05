@@ -2,7 +2,7 @@
 
 One store for every actor the harness can name: thread
 callers, machinery callers, token callers, attention
-handles, programmes — and the caller→chat routing tables
+handles, programs — and the caller→chat routing tables
 they resolve against. The external actors register in
 it too: an agentic platform or a dumb machine carries
 harness, broker, and watch-target rows here. All four

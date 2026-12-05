@@ -29,7 +29,7 @@ def _overdue_rows(state: dict, now: datetime) -> list:
     estimate raises nothing. Owner-only steps raise
     the same row flagged owner_only: they stand in
     the served view the digest embeds and never
-    steer a coordinator. Gated on the programme
+    steer a coordinator. Gated on the program
     declaring the stall class."""
     snapshot = state.get("plan_snapshot") or {}
     if not snapshot:

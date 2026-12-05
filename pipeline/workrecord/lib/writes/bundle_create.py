@@ -98,7 +98,7 @@ def _check_contract_gate(plans_dir, bundle_dir) -> None:
     refuses the arm, naming the first empty field —
     the raise happens before any write, like every
     validation in the writers. A bundle carrying no
-    contract is not a programme bundle and arms as
+    contract is not a program bundle and arms as
     before."""
     contract = bundle_parser.parse_contract(bundle_dir)
     if contract is None or contract["complete"]:
@@ -116,7 +116,7 @@ def set_bundle_contract(plans_dir, bundle_ref, *,
                         programme, objective,
                         complete_when, work_record) -> dict:
     """Write a bundle's goal contract (contract.md):
-    the four per-programme fields filled, the three
+    the four per-program fields filled, the three
     fixed clauses verbatim from the template. The
     start gate applies at the write too — a contract
     with an empty filled field is not written."""

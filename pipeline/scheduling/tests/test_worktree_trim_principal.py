@@ -183,7 +183,7 @@ class TestPrincipalBranches(Fixture):
 class TestDeclaredPrincipals(Fixture):
     """Declared principals: a tenant repo's
     shape — the base and the remote's default both resolve
-    to main, while the programme lands through dev, its
+    to main, while the program lands through dev, its
     standing integration branch. No derivation sees dev,
     so an hourly pass cap-archived origin dev
     at 00fb3e09 and deleted the ref. The deployment

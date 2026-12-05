@@ -102,7 +102,7 @@ it ("landed d02055a with precision cure c27c2c9").
   the step's record (164038Z, transport-dead at mkdir) moved
   no bound.
 - measurement.md itself prices the baseline corpus (the
-  programme window: the three days ending on the plan day),
+  program window: the three days ending on the plan day),
   not this plan's steps, so
   the two records overlap at exactly one point: step 1.
   measurement.md is step 1's deliverable, and the report shows

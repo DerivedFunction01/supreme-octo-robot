@@ -129,7 +129,7 @@ def test_programme_declarations_read_the_registry(tmp_path, monkeypatch):
         "programmes": {"alpha": "core", "gamma": "other", "beta": "Bad Name"},
     }))
     # A declaration for an unregistered caller is ignored, and a
-    # value without the caller-name shape is not a programme.
+    # value without the caller-name shape is not a program.
     assert lease_mod.caller_programmes(repo) == {"alpha": "core"}
     assert lease_mod.programme_for(repo, "alpha") == "core"
     # A lane suffix inherits its base's declaration.

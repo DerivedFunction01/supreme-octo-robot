@@ -84,12 +84,12 @@ def is_active_caller(repo: Path, raw) -> bool:
 
 
 def caller_programmes(repo: Path) -> dict:
-    """The registry's optional per-caller programme declarations:
+    """The registry's optional per-caller program declarations:
     the local registry's "programmes" object maps a registered
-    caller base to the programme its runs are reported under
+    caller base to the program its runs are reported under
     (the transport adoption report's rows). The fold lives here
     as data, never in a consumer's code. Declarations naming
-    unregistered callers are ignored, a programme value must
+    unregistered callers are ignored, a program value must
     carry the caller-name shape, and a missing or malformed
     object declares nothing."""
     out = {}
@@ -106,7 +106,7 @@ def caller_programmes(repo: Path) -> dict:
 
 
 def programme_for(repo: Path, raw) -> str | None:
-    """The programme a caller claim's runs are reported under,
+    """The program a caller claim's runs are reported under,
     or None when the registry declares none for its base: the
     claim is taken at its base (a lane suffix inherits its
     base's declaration, as with the active marking), and an

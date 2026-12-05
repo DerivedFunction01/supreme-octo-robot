@@ -381,7 +381,7 @@ def _fmt_scalar(value):
 def _fmt_key(key):
     """A mapping key as it must stand in the subset: bare
     unless its bare form would misparse — a key carrying
-    a colon (a lane caller, programme:lane) or a leading
+    a colon (a lane caller, program:lane) or a leading
     quote stands quoted, the form the parser's quoted-key
     rule reads back."""
     text = str(key)

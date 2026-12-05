@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The branch-transport adoption measure (branch-transport
-plan, Step 4): per-programme transport counts read from the
+plan, Step 4): per-program transport counts read from the
 run records, so a bundle fallback is a visible, countable
 event rather than a silent habit.
 
@@ -23,16 +23,16 @@ inside it):
   launched run counts as bundle — the explicit "bundle"
   stamp, or no stamp at all (the pre-stamp era, when the
   snapshot bundle was the only transport that existed).
-- programme: the programme the caller registry declares
+- program: the program the caller registry declares
   for the caller (config/callers.json's "programmes"
   object, read through the lease core's callers module):
   the caller string ahead of any ":" sub-attribution is
   the registry key, so a lane suffix reports under its
-  base's programme. A caller with no declared programme
+  base's program. A caller with no declared program
   keeps its own name as its row, and a record with no
   caller reads "unknown".
 
-The median claim→launch span is reported per programme
+The median claim→launch span is reported per program
 and kind from the stamps that carry one (transport.
 claim_to_launch_s); unstamped runs contribute counts,
 never a fabricated span.
@@ -111,7 +111,7 @@ foundation = _ilu.module_from_spec(_foundation_spec)
 _foundation_spec.loader.exec_module(foundation)
 
 # The lease core's callers module carries the registry's
-# programme declarations; it imports its foundation as a
+# program declarations; it imports its foundation as a
 # package sibling, so it is bound under a synthetic package
 # whose foundation is the instance above.
 _core_pkg = types.ModuleType("venue_lease_core")
@@ -129,9 +129,9 @@ _callers_spec.loader.exec_module(callers)
 
 def programme(caller, programmes=None) -> str:
     """The report row for one record's caller: the registry's
-    declared programme for the caller's base (the string ahead
+    declared program for the caller's base (the string ahead
     of any ":" sub-attribution), else the base itself; a record
-    with no caller reads "unknown". `programmes` is the
+    with no caller reads "unknown". `programs` is the
     declaration map (callers.caller_programmes); None resolves
     it from this store's registry."""
     if not caller or not isinstance(caller, str):
@@ -152,7 +152,7 @@ def summarize(records, start_epoch: float, end_epoch: float,
               programmes=None) -> dict:
     """The pure count: an iterable of record dicts and the
     window [start_epoch, end_epoch) over started_at.
-    `programmes` is the registry's declaration map
+    `programs` is the registry's declaration map
     (callers.caller_programmes); None resolves it from this
     store's registry, once, before counting."""
     if programmes is None:

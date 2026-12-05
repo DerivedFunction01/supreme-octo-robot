@@ -67,7 +67,7 @@ the rule rides contract 04's ops-service clause.
 | ATT8 | Wait record + fact-hash dedupe; one item per wait; terminal post resolves, ack never | 05 (+ 03 status posts) |
 | ATT9 | Armed-row consumer half (shape, `(project, todo)` join, fixture exclusion) | 03 |
 | ATT10 | Status-post form (grouped, refs-only, sticky `owner_waiting`) | 03 |
-| ATT11 | Programme declaration fields incl. contract-sourced `rule_text`/`cadence_minutes` | 01 (+ 11 ownership) |
+| ATT11 | Program declaration fields incl. contract-sourced `rule_text`/`cadence_minutes` | 01 (+ 11 ownership) |
 | ATT12 | Staffing row kinds/labels, escalation-memory semantics | 03 (§9.3) |
 | ATT13 | Push-fact measurement (five fact states, measured titles, tick self-clearing) | 03 (§9.3 feed) |
 | ATT14 | Vocabulary registry contents migrate as data | 06 |

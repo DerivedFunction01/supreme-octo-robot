@@ -15,7 +15,7 @@ __pycache__/
 # liveness entry per live lease and deletes it with the lease record; derived
 # state (the lease record is the record of truth), never tracked.
 jobs/venue-liveness-*.yaml
-# Instance jobs: entries serving another programme or a deployment
+# Instance jobs: entries serving another program or a deployment
 # instance (the fresh-instance test) live in the jobs overlay — the
 # loader reads the sibling jobs-overlay/ directory with the tracked
 # set, and the overlay itself is never tracked; the tracked jobs

@@ -87,7 +87,7 @@ def _find_citation(body: str) -> str | None:
 
 def _blocked_todos(state: dict) -> list:
     """Every blocked todo in the snapshot, with its
-    programme: (programme, entry) pairs."""
+    program: (program, entry) pairs."""
     out = []
     for programme in programmes.active_declarations(state):
         entry = (state.get("blocked_snapshot") or {}).get(programme["slug"]) or {}

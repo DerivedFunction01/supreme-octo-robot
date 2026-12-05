@@ -56,7 +56,7 @@ the main destination the routes file declares under its
 raises a DEFECT item on the attention surface and opens
 an entry in the disposition record — the enforcement
 half lives in local_test_defects.py: the item names the
-programme, the process, and the venue state at flag
+program, the process, and the venue state at flag
 time, and it clears only by a disposition recorded
 through this watcher's `disposition` verb (reason,
 actor, stamp in the record), never by an ack or by the

@@ -155,7 +155,7 @@ act of writing, never the shape written.
 
 **Out:** files on venue sessions (session worktrees
 write locally there — the flap is this machine's
-disease, not the venue's); other programmes' repos (the
+disease, not the venue's); other programs' repos (the
 §2b scope fence — clients of the pipeline, never its
 write targets); git object/ref writes and human-direct
 shell writes during development (the developer's own

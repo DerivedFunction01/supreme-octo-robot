@@ -7,7 +7,7 @@ is one endpoint call; reglane holds no logic of its
 own and no SQL. A lane's whole contract with the
 register is these verbs:
 
-  reglane list [--programme P] [--state S]
+  reglane list [--program P] [--state S]
       The rows a lane may work: list --state ready and
       claim the claimable ones.
   reglane show <item>

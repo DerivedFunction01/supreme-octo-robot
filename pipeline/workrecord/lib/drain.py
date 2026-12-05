@@ -1,11 +1,11 @@
 """Drain detection and actuation (superapp supervision
-plan, Step 4): a programme or bundle whose todos are all
+plan, Step 4): a program or bundle whose todos are all
 terminal with nothing doing is drained. On the drained
-transition the detector raises the programme's registry
+transition the detector raises the program's registry
 tail set as fresh todos on the same bundle — each minted
 once per drain through the one writer path
 (lib/writes/bundles.create_todo) and stamped with the
-drain that raised it — and archives the programme's
+drain that raised it — and archives the program's
 standing worktrees down to two (the main tree and the
 most recently active extra) through the existing
 archive/trim lifecycle (pipeline/scheduling/ops/
@@ -15,7 +15,7 @@ builds no per-tree exception machinery of its own. The
 one seam it rides is the trim's drain-act flag
 (WORKTREE_TRIM_DRAIN_ACT): the trim's standing census
 holds unlanded trees, but a drained transition is the
-programme's own evidence that its trees' unlanded
+program's own evidence that its trees' unlanded
 commits are finished work, so the unlanded hold does
 not stand for a drain pass; the trim's dirty, live, and
 explicit holds still bind it.
@@ -35,14 +35,14 @@ tail todos stand open the bundle is not drained, so a
 drain fires exactly once per episode.
 
 Registry seam: the tail set and the bundle link are read
-from the programme declaration through tail_titles() and
+from the program declaration through tail_titles() and
 resolve_bundles() — the two functions the Step 1
 supervision registry binds when it lands. Declaration
 fields consumed: `drain_tail` (titles, or {title} rows),
 `drain_bundles` (bundle ids/slugs), `contract_path`,
 `worktree_roots`, `slug`. An undeclared tail set falls
 back to the standing defaults; an unresolvable bundle
-link means the programme has no drain watch — nothing
+link means the program has no drain watch — nothing
 is guessed.
 """
 
@@ -75,7 +75,7 @@ DEFAULT_TAIL_TITLES = (
 DRAIN_STAMP_PREFIX = "drain:"
 
 # The archive/trim lifecycle's script, ridden as-is: the
-# drain act is one worker pass over the programme's repo
+# drain act is one worker pass over the program's repo
 # with the keep cap set to the one most recently active
 # extra (the main tree is never a census row). The path
 # itself is the foundation paths module's derivation.
@@ -96,7 +96,7 @@ class DrainError(Exception):
 # ----------------------------------------------------------------
 
 def tail_titles(declaration: dict) -> list:
-    """The programme's declared drain tail set: its
+    """The program's declared drain tail set: its
     registry row's titles verbatim, or the standing
     defaults when the row declares none."""
     declared = declaration.get("drain_tail")
@@ -114,11 +114,11 @@ def _slugify(value: str) -> str:
 
 
 def resolve_bundles(bundles: list, declaration: dict) -> list:
-    """The bundles this programme's drain watches, in
+    """The bundles this program's drain watches, in
     bundle order. Resolution, first hit wins: the
     declaration's explicit `drain_bundles`; the bundle
     its `contract_path` lives in; a bundle whose goal
-    contract names this programme. No hit — no watch."""
+    contract names this program. No hit — no watch."""
     wanted = declaration.get("drain_bundles") or []
     if wanted:
         return [
@@ -220,7 +220,7 @@ def raise_tail(plans_dir, bundle: dict, titles: list,
 # ----------------------------------------------------------------
 
 def scoped_tree_paths(main_dir, worktree_roots) -> list | None:
-    """The programme's standing extra trees when its
+    """The program's standing extra trees when its
     declaration names `worktree_roots` globs: the repo's
     worktree paths matching any glob. None — no scoping —
     when the declaration names none (the trim's native
@@ -265,7 +265,7 @@ def archive_trees(main_dir, *, now_epoch: int,
     env["SCHEDULER_WORKSPACE"] = str(main_dir.parent)
     env["WORKTREE_TRIM_NOW"] = str(int(now_epoch))
     # The drain act's seam in the trim worker: this pass
-    # fires on a drained transition — the programme's own
+    # fires on a drained transition — the program's own
     # record that its work is finished — so the census's
     # unlanded hold does not stand for it (the archive
     # stays recoverable inside its grace window). The
@@ -331,11 +331,11 @@ def run_project(plans_dir, project_root, declarations: list,
                 *, now_epoch: int | None = None,
                 archive_root=None, state_dir=None) -> list:
     """The drain pass for one workbench project: for each
-    programme declaration, resolve its bundles, and on a
-    drained transition raise the tail set; a programme
+    program declaration, resolve its bundles, and on a
+    drained transition raise the tail set; a program
     that raised on this pass archives its repo's trees
     once, down to the main tree plus the most recently
-    active extra. Returns one outcome per programme."""
+    active extra. Returns one outcome per program."""
     plans_dir = Path(plans_dir)
     now_epoch = int(now_epoch or time.time())
     bundles = bundle_parser.list_bundles(plans_dir)

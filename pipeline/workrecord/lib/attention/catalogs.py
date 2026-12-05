@@ -1,8 +1,8 @@
-"""Attention catalogs: reference rows and programmes.
+"""Attention catalogs: reference rows and programs.
 
 One slice of lib/attention: rules, status_codes, fields,
 wait_classes, templates, item_kinds, action_rules, and
-programmes - all in the catalogs table keyed by
+programs - all in the catalogs table keyed by
 (kind, id). Stored rows are operator data: put replaces
 one row, replace_catalog replaces one kind whole, and
 nothing here re-seeds over stored rows.
@@ -109,7 +109,7 @@ def replace_catalog(db_path, kind, rows):
     return rows
 
 
-# Programme convenience wrappers (programmes are a catalog kind).
+# Program convenience wrappers (programs are a catalog kind).
 def list_programmes(db_path):
     return list_catalog(db_path, "programmes")
 

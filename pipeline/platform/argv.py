@@ -2,7 +2,7 @@
 
 Every operator entry point in the tree parses its argv
 through this module (the D2 contract of the unified-argv
-programme): a tool declares its surface once, as data —
+program): a tool declares its surface once, as data —
 its name, its verbs, each verb's flags and positionals,
 its mutually exclusive mode groups — and this module
 parses argv against that declaration. No per-tool local
@@ -73,7 +73,7 @@ JS adapter (tools/argv.mjs) implement the same contract
 over the same declarations; the shared fixture corpus
 (argv_fixtures.json) holds all three to it.
 
-Parse-only mode is the programme's proof instrument:
+Parse-only mode is the program's proof instrument:
 parse_only validates an argv against a declaration and
 reports the outcome without executing anything, and
 dummy() drives it across a declaration's whole surface.

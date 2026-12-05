@@ -19,7 +19,7 @@ leaf turns verdicts into the mechanism's three acts:
   licensed only by a verified-empty table: a reap that
   leaves a survivor never writes the exit file and never
   settles the record.
-- Reap suspension: a programme named in the reap-
+- Reap suspension: a program named in the reap-
   suspension declaration (config/reap-suspensions.json,
   seeded from the tracked example beside it) is never
   reaped, on either leg — the decision seam withholds
@@ -255,9 +255,9 @@ def _age_anchor(rec):
 
 
 def programme_of(caller):
-    """A caller's programme segment: the text before the
+    """A caller's program segment: the text before the
     first ":" (derivative-user:lane-02 -> derivative-user).
-    A caller with no colon is its own programme; no caller
+    A caller with no colon is its own program; no caller
     at all resolves to the empty segment, which no
     declaration names."""
     if not caller:
@@ -266,7 +266,7 @@ def programme_of(caller):
 
 
 def load_suspended_callers(path=None):
-    """The reap-suspension declaration's programme set:
+    """The reap-suspension declaration's program set:
     the suspended_callers rows of the untracked config
     (paths.REAP_SUSPENSIONS, seeded from the tracked
     example beside it). A missing or malformed declaration
@@ -314,7 +314,7 @@ def reap_decisions(state, records_by_run_id, *, now_epoch, pidless=False, suspen
     Each decision carries its evidence: the verdict and the
     two CPU samples the record settles with.
 
-    A job whose caller's programme stands in the reap-
+    A job whose caller's program stands in the reap-
     suspension set decides nothing either — on either leg —
     and is returned in the second element, named with the
     reason it would have decided, so the passes report the

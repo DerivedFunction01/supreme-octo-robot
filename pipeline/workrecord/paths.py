@@ -4,7 +4,7 @@ home.
 Every work-record module takes its roots from this module
 (the lib, server, and wbcli areas through their own
 resolver modules, which derive from this foundation); no
-module computes its own. Modeled on programme-a's discipline
+module computes its own. Modeled on program-a's discipline
 (one paths spine owns derivation): a packaging change
 touches this file, nothing else.
 

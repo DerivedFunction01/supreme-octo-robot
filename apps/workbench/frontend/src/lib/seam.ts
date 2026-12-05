@@ -289,7 +289,7 @@ export interface WorkbenchAdapter {
    *  entry; the store's writer refuses to re-arm a closed
    *  goal's retired ping). */
   setGoalPing(slug: string, armed: boolean): Promise<GoalRecord>;
-  /** Record a status post against a goal's programme
+  /** Record a status post against a goal's program
    *  (POST /api/goals/{slug}/status — contract 03
    *  status-post form, writer rules at the store). */
   postGoalStatus(slug: string, post: Omit<StatusPost, "postedAt">): Promise<GoalRecord>;

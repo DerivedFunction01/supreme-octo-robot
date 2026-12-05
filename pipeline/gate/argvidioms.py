@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Argv-idioms component: one unified argument parser
 owns argv parsing (the D2 contract of the unified-argv
-programme), re-expressed as a registry gate leg.
+program), re-expressed as a registry gate leg.
 
 NOT gate.writeruniqueness (the write graph) and not
 gate.importisolation (the import graph): this component

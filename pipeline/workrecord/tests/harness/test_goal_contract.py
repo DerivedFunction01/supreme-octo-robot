@@ -1,7 +1,7 @@
 """Goal contracts on wb bundles (goal-prompt
-contract plan, Step 4): a programme's
+contract plan, Step 4): a program's
 standing bundle carries the six-field contract
-(contract.md — four fields filled per programme,
+(contract.md — four fields filled per program,
 three clauses verbatim from the template), and the
 doing transition's progress-check arming verifies
 completeness: an incomplete contract refuses the

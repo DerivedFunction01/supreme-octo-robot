@@ -1,12 +1,12 @@
 """Supervision registry pins (the superapp supervision
-plan, Step 1): every specimen programme's configured
+plan, Step 1): every specimen program's configured
 row loads and validates, a missing or invalid field
-refuses loudly naming the field, the field programme's
+refuses loudly naming the field, the field program's
 row reproduces the family-concurrency staffing
 contract verbatim as data, the sweep's measure
-classes are seeded per programme, the coordinator
+classes are seeded per program, the coordinator
 routes are wb-sent, and the drain tail carries the
-standing defaults plus each programme's baked-in
+standing defaults plus each program's baked-in
 extras. Fixture data only — the specimen declarations
 the harness seeds (tests/__init__), no live store or
 workspace reads. The live rows are instance data in
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from attention.services.measure import registry  # noqa: E402
 
-# The field programme's staffing contract in its
+# The field program's staffing contract in its
 # specimen form, written out here from the ruling's
 # shape (the numeric floor of at least 8 distinct
 # register families in active work at all times; the
@@ -262,7 +262,7 @@ class SweepClassesAndRoutes(unittest.TestCase):
 
     def test_terminal_class_is_enabled_for_every_active_programme(self):
         # The terminal-unconsumed class:
-        # every active programme declares it; the
+        # every active program declares it; the
         # retired row does not gain it retroactively.
         for row in registry.active_declarations():
             self.assertIn(
@@ -275,7 +275,7 @@ class SweepClassesAndRoutes(unittest.TestCase):
     def test_unlanded_class_is_enabled_for_every_active_programme(self):
         # The unlanded class: seeded with
         # the terminal declarers — every active
-        # programme declares it; the retired row does
+        # program declares it; the retired row does
         # not gain it retroactively.
         for row in registry.active_declarations():
             self.assertIn(
@@ -351,13 +351,13 @@ class Accessors(unittest.TestCase):
         self.assertEqual(registry.wb_projects_for(row), ["specimen-classifier"])
 
     def test_platform_wb_projects_name_both_surfaces(self):
-        # The platform programme's workbench surface
+        # The platform program's workbench surface
         # answers to two names, one per surface: the wb
         # server serves the bundle under one project
         # slug while the armed-row file drop keys its
         # rows by the other. Both are declared, so the
         # frontier attribution and the armed match read
-        # the same programme.
+        # the same program.
         row = registry.for_slug("specimen-platform")
         self.assertEqual(
             registry.wb_projects_for(row),

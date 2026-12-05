@@ -26,11 +26,11 @@ supervision evaluator from the moment work starts.
   --sync-entries` beside the scheduler reconcile).
 
 Row shape (coordinated with the attention thread,
-which owns the registry build): handle, programme,
+which owns the registry build): handle, program,
 project, todo, title, bundle, cadence,
 cadence_minutes, armed_at, status, and a source stamp
 (writer + source class, the schedule entry's stamp
-form). `programme` and `project` are the todo's
+form). `program` and `project` are the todo's
 project slug. `handle` is the work item's own handle —
 its todo id: harness todos record no posting lane, and
 the harness does not guess a lane from a project

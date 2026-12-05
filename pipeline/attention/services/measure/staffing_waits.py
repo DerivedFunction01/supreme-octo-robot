@@ -14,7 +14,7 @@ from .staffing_common import _as_dt, _row
 
 
 def _latest_lane_stamp(state: dict, programme: dict) -> datetime | None:
-    """The programme's newest lane record: the latest
+    """The program's newest lane record: the latest
     checkpoint stamp across its armed todos, or the
     latest checkpoint in its declared lane record files
     — whichever moved last. None when nothing moved."""

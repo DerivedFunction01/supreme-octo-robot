@@ -17,11 +17,11 @@ def _orphan_rows(state: dict, now: datetime) -> list:
     """The sweep's orphan class, from the venue
     snapshot: a run record claiming work the records
     do not support — no payload finish, evidence
-    stale past the programme's window. The row names
+    stale past the program's window. The row names
     the record, its session, and the evidence age;
     it clears when the record is disposed (abandoned
     and re-fired) or its finish lands. Gated on the
-    programme declaring the orphan class."""
+    program declaring the orphan class."""
     snapshot = state.get("venue_snapshot") or {}
     if not snapshot:
         return []
@@ -77,7 +77,7 @@ def _terminal_rows(state: dict, now: datetime) -> list:
     terminal shape — failed, closed orphaned, or
     complete with declared outputs never pulled — at
     least one cadence interval past its terminal
-    instant, whose owning programme's own records
+    instant, whose owning program's own records
     nowhere cite it in that state. The recording is
     not consumption — the runner's collector stamped
     the record within seconds in every specimen; what
@@ -85,10 +85,10 @@ def _terminal_rows(state: dict, now: datetime) -> list:
     the outcome. The row names the run, its job and
     session, its shape, and the terminal age; it
     clears when consumption evidence lands in the
-    programme's own record (a todo, a pass record, a
+    program's own record (a todo, a pass record, a
     lane record citing the run in its terminal state)
     or the record ages out of the measure window.
-    Gated on the programme declaring the terminal
+    Gated on the program declaring the terminal
     class."""
     snapshot = state.get("venue_snapshot") or {}
     if not snapshot:
@@ -157,7 +157,7 @@ def _terminal_rows(state: dict, now: datetime) -> list:
 
 def _unlanded_rows(state: dict, now: datetime) -> list:
     """The unlanded class, from the unlanded
-    snapshot: a build the programme's own record
+    snapshot: a build the program's own record
     claimed complete — a checkpoint line naming the
     commit beside a completion word — at least one
     cadence interval ago, whose commit main still
@@ -166,7 +166,7 @@ def _unlanded_rows(state: dict, now: datetime) -> list:
     the landing itself and never on a later
     checkpoint's word. A claim whose commit cannot
     be measured locally raises nothing. Gated on
-    the programme declaring the unlanded class."""
+    the program declaring the unlanded class."""
     snapshot = state.get("unlanded_snapshot") or {}
     if not snapshot:
         return []
@@ -259,18 +259,18 @@ def _queue_due(queue: list, in_flight: set) -> list:
 def _lane_payload(
     state: dict, declaration: dict, contract: dict, families: dict
 ) -> tuple:
-    """One programme's lane payload — the single
+    """One program's lane payload — the single
     assembly the serial-staffing row's evidence and
-    the digest's per-programme lane block both serve
+    the digest's per-program lane block both serve
     from. The lane records are the measure's primary
-    staffing source where the programme carries
+    staffing source where the program carries
     them: a due item an open, non-stale lane record
     covers — by queue item or by family — is
     staffed, and the counted actual reads against
     the queue-derived expected (the gate-resolved
     work items, in flight or not). Returns (block,
     lane_extra): lane_extra is the row's lane_records
-    evidence, present only where the programme
+    evidence, present only where the program
     carries lane records; the block is served
     wherever a queue is named, records or none —
     declared reads None and lanes empty where no
@@ -318,13 +318,13 @@ def _lane_payload(
 
 
 def lane_blocks(state: dict) -> dict:
-    """The per-programme lane blocks the digest
+    """The per-program lane blocks the digest
     serves, keyed by slug: one block for each active
-    programme whose registry contract names a
+    program whose registry contract names a
     staffable queue, absent entirely where no queue
     is named — served unconditionally, at full
     staffing as at a shortfall, so a standing
-    programme row renders from the block and honest
+    program row renders from the block and honest
     absence (no queue named) reads apart from every
     other absence."""
     snapshot = state.get("venue_snapshot") or {}
@@ -356,7 +356,7 @@ def _family_rows(state: dict, now: datetime, live: list, idle_since: dict) -> li
     named in the evidence as the carriers, never as
     the denominator. Facts come from the venue
     snapshot; the bands come from the registry — no
-    evaluator constants, no programme names."""
+    evaluator constants, no program names."""
     snapshot = state.get("venue_snapshot") or {}
     if not snapshot:
         return []

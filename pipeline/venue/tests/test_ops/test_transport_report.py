@@ -2,8 +2,8 @@
 plan, Step 4): a launched run counts by its transport
 stamp — branch only when the stamp names it, bundle
 otherwise, the unstamped pre-stamp era included; a fired
-run with no launch stamp is never-launched; programme is
-the programme the caller registry declares for the
+run with no launch stamp is never-launched; program is
+the program the caller registry declares for the
 caller's base (read from a fixtured scratch registry, the
 suite's form — the machine's local registry never leaks
 in), with an undeclared caller keeping its own row and a
@@ -35,7 +35,7 @@ def _load():
 
 def _programmes(tmp_path):
     """The declaration map under test: a scratch repo whose
-    caller registry declares a shortened programme row for
+    caller registry declares a shortened program row for
     each of its fictional callers, read back through the
     lease core's own reader (the module the report binds)."""
     m = _load()
@@ -91,7 +91,7 @@ def test_counting_over_fixture_records(tmp_path):
              "2026-11-22T03:10:00+00:00",
              {"kind": "bundle", "claim_to_launch_s": 600.0}),
         # launched, unstamped: the pre-stamp era counts bundle;
-        # the lane suffix reports under its base's programme
+        # the lane suffix reports under its base's program
         _rec("gamma-thread:followup",
              "2026-11-22T04:00:00+00:00", "2026-11-22T04:20:00+00:00"),
         # fired, never launched

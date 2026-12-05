@@ -39,7 +39,7 @@
 # config/notify-routes.example.json — never committed.
 /config/notify-routes.json
 
-# Reap suspensions: which caller programmes the venue-state
+# Reap suspensions: which caller programs the venue-state
 # actuator must not reap are operator state for this machine,
 # seeded from the tracked config/reap-suspensions.example.json
 # — never committed.

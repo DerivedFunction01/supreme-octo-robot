@@ -4,7 +4,7 @@ tracked examples), validates every caller the captured
 registries carry — the runner thread callers, the
 connector token callers, both routing tables of contract
 01 (plus the restart-reconcile table), and the handler /
-programme directory rows.
+program directory rows.
 
 The capture the census consumes is a fixture this suite
 builds in its own scratch (see _write_fixture_capture):
@@ -101,7 +101,7 @@ def _write_fixture_capture(holding):
       successor caller as a namespace, the brambleford
       family as a prefix; the monitor caller in none.
     - owner-attention/var/data/state.json: 10 handler
-      rows and 3 programme rows, programme handles
+      rows and 3 program rows, program handles
       resolving against the handlers.
     """
     holding = Path(holding)

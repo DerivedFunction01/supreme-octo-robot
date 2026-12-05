@@ -583,17 +583,17 @@ same arming also writes the todo's row into the
 owner-attention service's armed registry
 (`lib/progress/attention.py`: one JSON row per armed
 work item in that repo's `var/armed/`, carrying the
-work item's handle — its todo id — its programme, and
+work item's handle — its todo id — its program, and
 its cadence; the opt-out writes no row, a terminal
 move retires it, and `wb progress --sync-entries`
 reconciles the rows alongside the entry sweep), so
 supervision attaches at work start with no
-hand-authored job per programme; the attention
+hand-authored job per program; the attention
 evaluator consumes the rows, the harness only writes
-and retires them. A programme's standing bundle may
+and retires them. A program's standing bundle may
 also carry the goal contract (`contract.md` in the
-bundle directory: Programme, Objective, Complete
-when, and Work record filled per programme; Blocked
+bundle directory: Program, Objective, Complete
+when, and Work record filled per program; Blocked
 only when, Cadence, and Continuation verbatim from
 the template — `lib/plans/bundles.py` holds the
 text, `wb bundle contract` writes it). Where a

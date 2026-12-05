@@ -175,10 +175,10 @@ def todo_action(project, body: dict) -> dict:
 def drain_action(project, body: dict) -> dict:
     """POST /api/projects/<slug>/drain — one drain pass
     (supervision plan Step 4): the attention tick hands
-    over its programme declarations and lib/drain runs
+    over its program declarations and lib/drain runs
     the detector for this project — drained bundles
     raise their registry tail sets through the writer
-    path, and a programme that raised archives its
+    path, and a program that raised archives its
     repo's worktrees through the trim lifecycle. The
     computation and both acts are lib's; this layer
     validates the request shape only."""

@@ -55,7 +55,7 @@ field sets as written in the fixtures.
 **Attention is the pattern's weak sibling**
 (docs/review/review-attention.md §6): settings are env-only, no config file is read,
 and there is no tracked example for its store, handlers, or
-programmes. It gains the pattern through contract 01's
+programs. It gains the pattern through contract 01's
 seed/export step — attention has nothing to contribute
 here and everything to gain.
 

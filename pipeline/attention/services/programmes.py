@@ -1,6 +1,6 @@
-"""Programme declarations: the registry rows supervision
+"""Program declarations: the registry rows supervision
 evaluates against — handles, cadence, band, escalation,
-venue, rule text, worktree roots. A programme onboards
+venue, rule text, worktree roots. A program onboards
 by declaring its row; the mechanism has no nouns."""
 
 from __future__ import annotations
@@ -11,19 +11,19 @@ from pathlib import Path
 
 
 def declarations(state: dict) -> list:
-    """Every declared programme row, in registry order."""
+    """Every declared program row, in registry order."""
     return state.get("programmes") or []
 
 
 def active_declarations(state: dict) -> list:
     """Declarations supervision still evaluates: a retired
-    programme leaves the evaluator with its programme."""
+    program leaves the evaluator with its program."""
     return [p for p in declarations(state) if not p.get("retired")]
 
 
 def wb_projects(programme: dict) -> list:
     """The workbench projects whose armed rows belong to
-    this programme: its declared list, else its slug —
+    this program: its declared list, else its slug —
     unioned with the registry's declared list, the
     validated home after the Step 3 naming-seam fix, so
     a stale store row cannot hide a project's rows."""
@@ -37,7 +37,7 @@ def wb_projects(programme: dict) -> list:
 
 
 def armed_entries(state: dict, programme: dict) -> list:
-    """Armed rows owned by this programme, matched on the
+    """Armed rows owned by this program, matched on the
     workbench project the harness keys its rows by."""
     projects = set(wb_projects(programme))
     return [
@@ -48,7 +48,7 @@ def armed_entries(state: dict, programme: dict) -> list:
 
 
 def by_handle(state: dict) -> dict:
-    """handle -> programme for every declared handle."""
+    """handle -> program for every declared handle."""
     index: dict = {}
     for programme in declarations(state):
         for handle in programme.get("handles") or []:
@@ -57,7 +57,7 @@ def by_handle(state: dict) -> dict:
 
 
 def cadence_for(state: dict, handle: str | None, default: float) -> float:
-    """The checkpoint cadence a lane owes: its programme's
+    """The checkpoint cadence a lane owes: its program's
     declared value, else the service default."""
     programme = by_handle(state).get(handle or "")
     if programme and programme.get("cadence_minutes"):

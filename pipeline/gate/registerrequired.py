@@ -29,7 +29,7 @@ Two checks, both over the tracked tree:
   `owner`: a system job is unowned (`owner: none`) or
   owned by one of the system's own machinery goals,
   named in SYSTEM_OWNERS below. A tracked job owned by
-  anything else — another programme's goal, a client, a
+  anything else — another program's goal, a client, a
   personal workflow — fails here even with a matching
   register entry: amending the register is never the
   act that makes an instance job pass. Admitting a new
@@ -57,7 +57,7 @@ SURFACE_PREFIX = "pipeline/scheduling/jobs/"
 
 # The closed set's owners: `none` for unowned machinery,
 # plus the goal ids of the system's own machinery
-# programmes (the superapp build itself, the venue
+# programs (the superapp build itself, the venue
 # runner, the workbench viewer, the gap-closure sweep).
 # Any other declared owner marks an instance job, whose
 # declaration belongs in the untracked overlay.

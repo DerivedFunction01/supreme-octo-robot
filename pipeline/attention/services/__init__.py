@@ -15,8 +15,8 @@ Grouped by behavior:
 - `writes` — the two write entrances: agent posting
   (ingest) and owner writes.
 
-The programme declaration machinery stays at the root —
-`programmes` (the declarations every family evaluates
+The program declaration machinery stays at the root —
+`programs` (the declarations every family evaluates
 against) and `contracts` (their wb-carried contract
 sourcing): the base the groups read, not a family.
 """

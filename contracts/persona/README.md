@@ -9,8 +9,8 @@ from here — and only from here.
 
 The platform's machinery is generic, but its tests and
 fixtures need realistic shapes: handlers, jobs, venue
-runs, balances, programmes. Filling those shapes with
-real programme data makes the tracked tree a record of
+runs, balances, programs. Filling those shapes with
+real program data makes the tracked tree a record of
 the operator's live work — the reconstruction defect.
 Filling them with ad-hoc inventions, one file at a time,
 fragments the world until no fixture agrees with
@@ -21,14 +21,14 @@ machinery exercises, declared once.
 ## The world
 
 `persona.json` declares it: a fictional operator; the
-builtin handlers; fictional programmes with their
+builtin handlers; fictional programs with their
 repos, handlers, callers, seats, and jobs — a
-data-engine programme (aldergrove), a client programme
+data-engine program (aldergrove), a client program
 with a fictional client business (marlowe), the
-specimen CI programme whose runs fill the venue-results
-fixtures, a pay-monitoring programme (paywatch), the
+specimen CI program whose runs fill the venue-results
+fixtures, a pay-monitoring program (paywatch), the
 operator's personal workflow jobs, and the workbench
-seed programmes; fictional venues — two local targets,
+seed programs; fictional venues — two local targets,
 the liveness sessions, and a cloud account whose
 balance readings and usage rates are the only balance
 values a fixture may carry.
@@ -36,7 +36,7 @@ values a fixture may carry.
 ## Rules
 
 - A test, fixture, seed, sample, or example needing a
-  handler, job, programme, venue, session, or balance
+  handler, job, program, venue, session, or balance
   takes the persona's. The coverage pin
   (`pipeline/gate/tests/test_persona_coverage.py`)
   holds the main surfaces to it.
@@ -47,7 +47,7 @@ values a fixture may carry.
   silently carried.
 - Real handlers and seat bindings live only in the
   untracked binding layer (the seat-truth file's home).
-  Nothing in this pack points at a real programme.
+  Nothing in this pack points at a real program.
 - The pack is data, not configuration: deployments do
   not override it, and it carries no dates — when the
   world grows, the new material is added in place.

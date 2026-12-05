@@ -197,7 +197,7 @@ class TailRaiseTests(unittest.TestCase):
         first = self._run([decl])[0]
         self.assertEqual(len(first["raised"]), len(TAIL))
         # The tail is worked and completed, plus one new
-        # piece of programme work lands and completes.
+        # piece of program work lands and completes.
         for todo in _todos(self.plans, bundle_id):
             if todo["status"] != "done":
                 bundle_mod.set_todo_status(

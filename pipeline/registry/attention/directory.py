@@ -1,20 +1,20 @@
-"""The handler + programme directory (ATT2/ATT3, §4.1).
+"""The handler + program directory (ATT2/ATT3, §4.1).
 
 The seed/export form of the attention directory: handler
-rows and programme rows, written by upsert, read whole.
+rows and program rows, written by upsert, read whole.
 The upsert semantics are the PINNED attention write
 service's, ported field for field (backend/services/
 writes.py at the attention pin): handle + label required
-on a handler upsert, a plain slug + label on a programme
+on a handler upsert, a plain slug + label on a program
 upsert, omitted fields preserved from the existing entry,
 the named defaults where no entry exists, ui_surface and
-handler retired coerced to bool, a programme's venue in
+handler retired coerced to bool, a program's venue in
 {colab, local, none}. Contract 01 §9 annex carries the shapes;
 the pin carries the semantics, and where the S0 schema's
 guesses differ from the pin (ui_surface typed "string"),
 the pin wins — named in the S7 report.
 
-Programmes join the registry here per §9.1: the registry
+Programs join the registry here per §9.1: the registry
 is their projection; rule_text/cadence_minutes are owned
 by the goal record and refreshed from it by their owner.
 """
@@ -107,7 +107,7 @@ def _programme_problems(row, *, stored):
 
 
 def validate_programme_row(row):
-    """Structural check of a STORED programme row (the
+    """Structural check of a STORED program row (the
     pinned payload rules plus the stored list fields)."""
     return _programme_problems(row, stored=True)
 
@@ -149,7 +149,7 @@ def upsert_handler(registry, row):
 
 
 def upsert_programme(registry, row):
-    """The pinned programme upsert: the payload validates
+    """The pinned program upsert: the payload validates
     under the pinned rules (a bad row raises before any
     merge), then the named fields merge payload →
     existing → default, field for field as the pin."""
@@ -203,15 +203,15 @@ def upsert_programme(registry, row):
 # -- reads ----------------------------------------------------------
 
 def find_programme(registry, slug):
-    """The programme row for a slug, or None (DISP7's
-    programme lookup, served from the one registry)."""
+    """The program row for a slug, or None (DISP7's
+    program lookup, served from the one registry)."""
     return next((p for p in registry.data["programmes"]
                  if p.get("slug") == slug), None)
 
 
 def handler_for(registry, handle):
     """The handler row a handle names, or None — a
-    programme's handles resolve against the directory or
-    the programme is misdeclared (DISP7)."""
+    program's handles resolve against the directory or
+    the program is misdeclared (DISP7)."""
     return next((h for h in registry.data["handlers"]
                  if h.get("handle") == handle), None)

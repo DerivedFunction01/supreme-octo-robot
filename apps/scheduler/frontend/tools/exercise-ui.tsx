@@ -538,7 +538,7 @@ check(
   "waiting row sub carries job id + age",
   bodyText().includes("wb-progress-programme-a") && bodyText().includes("min old"),
 );
-// acknowledge the programme-a ping through its row's chip-button
+// acknowledge the program-a ping through its row's chip-button
 let ackClicked = false;
 await act(async () => {
   for (const btn of buttons()) {

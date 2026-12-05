@@ -1,6 +1,6 @@
 # ## Goal contract — Colab runner
 #
-# - **Objective** — The leased Colab fleet never lapses under running work, and transient session state is restored after restarts, so venue compute is there when the programmes need it.
+# - **Objective** — The leased Colab fleet never lapses under running work, and transient session state is restored after restarts, so venue compute is there when the programs need it.
 # - **Complete when** — The lease records show zero leases lapsed with work in flight, and every restart in the run records is followed by a completed transient restore.
 # - **Blocked only when** — a named hard stop, a genuine owner-only decision, or a verified external blocker. The claim carries its cited basis, with its time, and a verification stamp; an uncited or unverified claim is void — the work resumes under its standing authorization and the claim is surfaced as a defect. Sequencing choices, agent-clearable waits, and matters already decided are never blocked states.
 # - **Work record** — The colab-runner repo's lease and run records, and the fleet liveness entries in this registry.

@@ -296,7 +296,7 @@ def _job_as(run_id, verdict, caller, **kw):
 def test_suspended_programme_wedged_job_decides_nothing_and_is_named():
     # The specimen's shape: a wedged verdict over frozen
     # evidence (cpu_delta_s 0.0) on a run of the suspended
-    # programme. No decision is licensed; the run is named
+    # program. No decision is licensed; the run is named
     # in the suspended set with the reason it would have
     # decided, so the pass reports the hold.
     state = _state([_job_as("run-d", "wedged", "derivative-user:lane-02")])
@@ -337,7 +337,7 @@ def test_same_wedged_job_under_another_caller_decides():
 
 def test_suspended_programme_timeout_leg_is_suspended_too():
     # The suspension binds both legs: a live tree of the
-    # programme past its record's timeout is withheld on
+    # program past its record's timeout is withheld on
     # the timeout leg exactly as on the wedged leg.
     state = _state(
         [_job_as("run-t", "advancing", "derivative-user:lane-02", cpu=900.0, delta=5.0)],
@@ -363,7 +363,7 @@ def test_suspended_programme_timeout_leg_is_suspended_too():
 
 def test_suspended_programme_decides_nothing_on_the_pidless_form():
     # The Colab form reads the same seam pidless: a pidless
-    # wedged job of the programme is withheld there too.
+    # wedged job of the program is withheld there too.
     state = _state([_job_as("run-p", "wedged", "derivative-user:lane-02", pid=None)])
     recs = {
         "run-p": {
@@ -403,7 +403,7 @@ def test_caller_without_a_colon_is_its_own_programme():
 def test_record_caller_governs_over_the_jobs_caller():
     # The decision's caller is the record's first (the
     # seam's standing resolution): a record of the
-    # programme is suspended even when the state file's
+    # program is suspended even when the state file's
     # job row names another caller.
     state = _state([_job_as("run-r", "wedged", "lane-a")])
     recs = {

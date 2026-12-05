@@ -2,7 +2,7 @@
 declaration rows are instance data in an untracked
 config (services/measure/registry.py); the suite runs
 against the tracked specimen declarations instead —
-generic placeholder programmes mirroring the live
+generic placeholder programs mirroring the live
 rows' shapes — seeded through the loader's env
 override. setdefault: a runner may point the suite at
 another config deliberately."""

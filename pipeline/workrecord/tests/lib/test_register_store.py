@@ -1,7 +1,7 @@
 """S1 gate tests: the work register store and writer.
 
 The plan's §2 mechanics, each pinned: autoinit on a
-missing DB, programme space auto-create, validated
+missing DB, program space auto-create, validated
 transitions, blocked_verified's citation requirement,
 the claim compare-and-swap (one winner, prereq guard),
 succession's ready event on close, and the audit

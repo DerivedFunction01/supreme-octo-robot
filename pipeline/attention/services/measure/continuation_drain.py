@@ -13,10 +13,10 @@ from attention.services import programmes
 from attention.services.measure import registry
 
 # ----------------------------------------------------------------
-# Drain (supervision plan Step 4): a programme whose
+# Drain (supervision plan Step 4): a program whose
 # bundle's todos are all terminal with nothing doing is
 # drained; on the transition the workbench raises the
-# programme's registry tail set as fresh todos on the
+# program's registry tail set as fresh todos on the
 # bundle and archives its standing worktrees down to
 # two, through the existing archive/trim lifecycle. The
 # computation and both acts live workbench-side
@@ -26,11 +26,11 @@ from attention.services.measure import registry
 # progress checkpoint — checkpoints stay the lane's act.
 #
 # Registry seam: the declaration fields below are what
-# Step 4 reads from a programme row. The Step 1
+# Step 4 reads from a program row. The Step 1
 # supervision registry has landed: its accessor is the
 # tail set's one binding (the registry is the tail's
 # home), and the store row's own field is the fallback
-# for a programme the registry does not declare. The
+# for a program the registry does not declare. The
 # bundle-link and tree-scope fields stay store picks —
 # the registry carries no worktree roots by design.
 # ----------------------------------------------------------------
@@ -42,7 +42,7 @@ DRAIN_TIMEOUT_S = 300.0
 
 
 def _drain_declaration(programme: dict) -> dict:
-    """The drain fields of one programme row, picked for
+    """The drain fields of one program row, picked for
     the workbench detector: the tail set, the bundle
     link, and the tree scope."""
     tail = registry.drain_tail_for(programme["slug"])
@@ -57,9 +57,9 @@ def _drain_declaration(programme: dict) -> dict:
 
 
 def run_drain_pass(state: dict, settings, now: datetime) -> bool:
-    """One drain pass over every active programme,
+    """One drain pass over every active program,
     grouped by workbench project. A project the
-    workbench cannot serve skips its programmes — the
+    workbench cannot serve skips its programs — the
     pass clears nothing and retries next tick."""
     by_project: dict = {}
     for programme in programmes.active_declarations(state):

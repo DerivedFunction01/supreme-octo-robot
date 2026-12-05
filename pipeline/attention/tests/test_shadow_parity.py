@@ -17,11 +17,11 @@ stall events and the launch-lost orphan the fleet
 actually produced in the window.
 
 What this harness does NOT cover (named, not hidden):
-the greenfield watch's specimen-programme content
+the greenfield watch's specimen-program content
 clauses (open-set coverage, imposter census,
 elimination cascade, discoveries, combination
 pricing, fresh-discovery delegate) are not generic
-tick rules — they are coordinator-owned programme
+tick rules — they are coordinator-owned program
 rules, dispositioned in the parity report. The
 orphan-B class (a terminal record never collected)
 is a named residual: the run record carries no
@@ -238,7 +238,7 @@ def specimen_state(now, idle_minutes=52):
     """The Step 2 served-view state at a specimen
     instant: capacity from the era's two live sessions,
     family facts from the recorded runs alone, the
-    programme's open work armed. Built on the store's
+    program's open work armed. Built on the store's
     empty state, so the actuation legs find the sends
     ledger, templates, and presence they write."""
     facts = venue.families_at(specimen_records(now), now, 30)
@@ -642,7 +642,7 @@ class DrainParity(unittest.TestCase):
 
     def test_drain_leg_hands_the_registry_tail(self):
         # The drain leg hands the registry's own tail
-        # set — the platform programme's three items — to
+        # set — the platform program's three items — to
         # each of its workbench projects, per project.
         declaration = next(
             d for d in registry.active_declarations()

@@ -263,7 +263,7 @@ def test_execute_reap_timeout_is_an_unread_hold(tmp_path):
 
 def test_suspended_programme_run_reports_reap_suspended_and_never_executes(tmp_path):
     # The shared seam's suspension binds this leg too: a
-    # wedged run of the suspended programme is named
+    # wedged run of the suspended program is named
     # reap-suspended in the pass's results, no payload
     # executes, and nothing settles. The set is injected
     # at the seam the pass reads (the standing declaration

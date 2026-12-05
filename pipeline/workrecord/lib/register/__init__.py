@@ -1,5 +1,5 @@
 """The work register (work-register plan §2): a
-database-backed register of programme work in the
+database-backed register of program work in the
 workrecord family, on the attention store's pattern.
 
 One writer path (lib/register/items.py) over one
@@ -7,7 +7,7 @@ SQLite store (lib/register/store.py): validated state
 transitions, an atomic claim compare-and-swap, an
 append-only audit events table, and autoinit — the
 service creates/migrates the store on start, and a
-programme's register space auto-creates on first
+program's register space auto-creates on first
 discovery or first write under it. The server holds
 no SQL; it serves this lib through
 server/register_api.py.

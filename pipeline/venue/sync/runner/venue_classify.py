@@ -94,7 +94,7 @@ GRACE_S = 600
 def _saturation_threshold(capacity, saturation_ratio):
     """The pids_current at or above which a venue reads
     saturated: the ratio's line, floored by the system
-    reserve — programme work is refused while the table's
+    reserve — program work is refused while the table's
     free remainder is inside the reserve
     (envelope.SYSTEM_RESERVE_THREADS), whatever ratio a
     configuration carries. At today's scales the ratio

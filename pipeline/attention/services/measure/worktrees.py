@@ -61,7 +61,7 @@ def _measure(path: Path) -> dict:
 
 def collect(state: dict, now: datetime) -> bool:
     """Refresh the worktree snapshot for every declared
-    programme; True when the snapshot changed."""
+    program; True when the snapshot changed."""
     snapshot: dict = {}
     for programme in programmes.declarations(state):
         roots = programme.get("worktree_roots") or []

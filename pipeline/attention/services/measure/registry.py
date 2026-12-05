@@ -1,5 +1,5 @@
 """Supervision registry (superapp supervision plan,
-Step 1): the per-programme declarations the measures
+Step 1): the per-program declarations the measures
 read — cadence, staffing band, escalation bound, venue,
 coordinator route, measure classes, drain tail set, and
 the staffing contract where one is ruled.
@@ -10,7 +10,7 @@ supervision_registry_path — env ATTENTION_SUPERVISION_
 REGISTRY first, else var/supervision-registry.json
 under the attention state home), and this module is
 the machinery over them: the loader, the validation
-contract, and the lookups, referencing programmes by
+contract, and the lookups, referencing programs by
 key only. An absent config file is an empty registry,
 honestly — no row is ever fabricated here. A config
 that is present but malformed, or a declaration that
@@ -18,7 +18,7 @@ is missing a field — or carries an invalid one —
 refuses loudly at load, never silently defaults.
 
 The registry is data the measures read; no measure
-hardcodes a programme. The generic rule text lives in
+hardcodes a program. The generic rule text lives in
 the spec (docs/supervision-rules.md) and passes down
 to these declarations; it is never re-authored here.
 """
@@ -36,7 +36,7 @@ class RegistryError(ValueError):
 
 
 # The gap-closure sweep's gap classes (its standing
-# body, classes 1-6): the vocabulary a programme's
+# body, classes 1-6): the vocabulary a program's
 # measure-class enablement draws from. "stall" carries
 # the sweep's stall/seam class, prerequisite seams
 # included.
@@ -52,8 +52,8 @@ MEASURE_CLASSES = (
 )
 
 # The standing drain tail defaults (owner answer at
-# adoption): every programme's tail set
-# starts from these; a programme's baked-in extras are
+# adoption): every program's tail set
+# starts from these; a program's baked-in extras are
 # its own declaration, appended per row below.
 DEFAULT_DRAIN_TAIL = (
     {"key": "consolidation", "title": "Consolidation"},
@@ -189,7 +189,7 @@ def _validate_queue(slug: str, contract: dict, problems: list) -> None:
 
 
 def _validate_lane_declarations(slug: str, row: dict, problems: list) -> None:
-    """The lane declaration, where a programme
+    """The lane declaration, where a program
     declares one: a declared count and one entry per
     lane. The venue field is always present — a
     session name, or the declared value "none" for an
@@ -413,7 +413,7 @@ def _load_rows() -> list:
 
 
 def declarations() -> list:
-    """Every configured programme declaration, validated
+    """Every configured program declaration, validated
     at load and returned as deep copies — a caller
     mutating a row never corrupts the registry."""
     return copy.deepcopy(_load_rows())
@@ -421,12 +421,12 @@ def declarations() -> list:
 
 def active_declarations() -> list:
     """Declarations supervision still evaluates: a
-    retired programme leaves the evaluator with it."""
+    retired program leaves the evaluator with it."""
     return [row for row in declarations() if not row["retired"]]
 
 
 def for_slug(slug: str) -> dict | None:
-    """The declaration for one programme slug, or None."""
+    """The declaration for one program slug, or None."""
     for row in declarations():
         if row["slug"] == slug:
             return row
@@ -435,8 +435,8 @@ def for_slug(slug: str) -> dict | None:
 
 def for_handle(handle: str | None) -> dict | None:
     """The declaration owning a handle: an active
-    programme wins over a retired one declaring the
-    same handle (the field programmes share one)."""
+    program wins over a retired one declaring the
+    same handle (the field programs share one)."""
     if not handle:
         return None
     match = None
@@ -450,7 +450,7 @@ def for_handle(handle: str | None) -> dict | None:
 
 def cadence_for(handle: str | None, default: float) -> float:
     """The checkpoint cadence a lane owes: its
-    programme's declared value, else the caller's
+    program's declared value, else the caller's
     default. Mirrors programmes.cadence_for so a
     measure can swap its parameter source."""
     row = for_handle(handle)
@@ -469,7 +469,7 @@ def escalation_for(handle: str | None, default: float) -> float:
 
 
 def measure_classes_for(slug: str) -> list:
-    """The measure classes enabled for a programme —
+    """The measure classes enabled for a program —
     the sweep's classes live or die by this list,
     never by an evaluator constant."""
     row = for_slug(slug)
@@ -477,21 +477,21 @@ def measure_classes_for(slug: str) -> list:
 
 
 def coordinator_route_for(slug: str) -> dict | None:
-    """Where a programme's steers go and who sends
+    """Where a program's steers go and who sends
     them: wb, over the declared route (chat or todo)."""
     row = for_slug(slug)
     return copy.deepcopy(row["coordinator_route"]) if row else None
 
 
 def drain_tail_for(slug: str) -> list:
-    """The tail set a drain raises for a programme:
+    """The tail set a drain raises for a program:
     the standing defaults plus its declared extras."""
     row = for_slug(slug)
     return copy.deepcopy(row["drain_tail"]) if row else []
 
 
 def staffing_contract_for(slug: str) -> dict | None:
-    """The programme's ruled staffing contract (the
+    """The program's ruled staffing contract (the
     family-concurrency measure), or None where
     no contract is ruled."""
     row = for_slug(slug)
@@ -501,12 +501,12 @@ def staffing_contract_for(slug: str) -> dict | None:
 
 
 def lane_declarations_for(slug: str) -> tuple:
-    """The programme's declared lane records, in the
+    """The program's declared lane records, in the
     registry-contract form: (declared count or None,
     the lane entries). The declared count is the
     coordinator's posted expected count; the entries
     are the per-lane declarations. (None, []) where
-    the programme declares no lanes."""
+    the program declares no lanes."""
     row = for_slug(slug)
     if not row:
         return None, []
@@ -515,7 +515,7 @@ def lane_declarations_for(slug: str) -> tuple:
 
 
 def venue_fold_slug() -> str | None:
-    """The slug of the one programme the attention
+    """The slug of the one program the attention
     fold's backfill stamps its venue onto — the
     declaration carrying venue_fold_target true — or
     None where no row carries the marker: the
@@ -529,7 +529,7 @@ def venue_fold_slug() -> str | None:
 
 def wb_projects_for(row: dict) -> list:
     """The workbench projects whose armed rows and
-    bundles belong to this programme — the bundle/plan
+    bundles belong to this program — the bundle/plan
     linkage Step 2's frontier comparison and Step 4's
     drain read through: its declared list, else its
     slug."""

@@ -1,7 +1,7 @@
 """S7 gate tests: the register roll-up print.
 
 The script loads by path (the gap-overview harness
-form); its pure print is pinned here — per-programme
+form); its pure print is pinned here — per-program
 lines in slug order with the endpoint's open / ready /
 doing headline, and the total line the completion
 record reads. Offline, no endpoint touched.

@@ -10,7 +10,7 @@ routing registry:
                    connector form; hashes only, ever
   routing          the caller→chat tables (see routing.py)
   handlers         attention handler rows (§9.1)
-  programmes       attention programme rows (§9.1)
+  programs       attention program rows (§9.1)
   harnesses        external-actor rows: an agentic
                    platform or a dumb machine, its send
                    transport and author identity

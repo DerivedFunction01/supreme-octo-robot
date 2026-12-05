@@ -74,7 +74,7 @@ principals_for() {
   # comma-separated list of standing branches the
   # deployment names as principals beside the derived
   # pair (the base branch and the remote's default) —
-  # e.g. an integration branch a programme lands through
+  # e.g. an integration branch a program lands through
   # that is neither. The declaration is deployment data
   # in the same untracked config that names the target
   # set and the caps; the script carries no branch-name

@@ -58,7 +58,7 @@ def specimen_records(now):
 def defect_state(now, frontier=None):
     """The served-view state at a defect instant: the
     14:00Z specimen (one family on one session,
-    the other idle) with the programme's open work armed."""
+    the other idle) with the program's open work armed."""
     facts = venue.families_at(specimen_records(now), now, 30)
     armed = [
         {
@@ -454,7 +454,7 @@ class CommissionSteerTests(unittest.TestCase):
 
     def test_no_queue_keeps_the_generic_next_act(self):
         # A serial row with no queue behind it (the
-        # frontier programme shape) keeps the generic
+        # frontier program shape) keeps the generic
         # next act byte-identical.
         row = {
             "kind": "serial_staffing",

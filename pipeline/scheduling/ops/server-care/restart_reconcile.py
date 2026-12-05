@@ -68,7 +68,7 @@ and that owner's items — run ids, jobs, sessions, evidence
 ages, never payloads). Owners resolve from the live config
 bodies/restart-reconcile-owners.yaml by exact caller, else by
 the caller's namespace — the segment before its first colon,
-the caller registry's own lane grammar (programme:lane). A
+the caller registry's own lane grammar (program:lane). A
 caller with no resolved owner is never guessed: its items
 print on UNRESOLVED
 lines, which the entry's report rule carries to the main chat,
@@ -164,7 +164,7 @@ def load_owners(path):
     live owners config in the registry YAML subset: `owners`
     maps a full caller name to {chat}; `namespaces` maps a
     caller's namespace — the segment before its first colon,
-    the caller registry's own lane grammar (programme:lane) —
+    the caller registry's own lane grammar (program:lane) —
     to {chat}; `prefixes` maps a caller-name prefix (the dash
     families) to {chat}. A missing or malformed config
     resolves nobody."""

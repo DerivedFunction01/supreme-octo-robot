@@ -345,7 +345,7 @@ class CollectorLifecycle(unittest.TestCase):
 
 def queue_state(families: dict) -> tuple:
     """A synthetic venue snapshot for the field
-    programme, in the served shape (the venue
+    program, in the served shape (the venue
     measure specimens' form)."""
     state = {
         "armed_rows": [
@@ -541,7 +541,7 @@ def stale_lane(key: str, family: str) -> dict:
 
 class LaneServeShape(unittest.TestCase):
     """The serve-shape cure: one unconditional lane
-    block per programme whose contract names a
+    block per program whose contract names a
     staffable queue — served at full staffing as at
     a shortfall, absent where no queue is named —
     while the serial_staffing row's firing and
@@ -575,8 +575,8 @@ class LaneServeShape(unittest.TestCase):
     def test_no_named_queue_serves_no_block(self):
         state, _live, _idle = queue_state({"cocisep": [CALM]})
         blocks = staffing_venue.lane_blocks(state)
-        # Only the field programme's contract names a
-        # queue; every other programme is absent.
+        # Only the field program's contract names a
+        # queue; every other program is absent.
         self.assertEqual(sorted(blocks), ["specimen"])
 
         def no_queue_contract(slug):
@@ -674,7 +674,7 @@ class LaneServeShape(unittest.TestCase):
         self.assertEqual(block["actual"], 2)
         self.assertEqual(block["expected"], 2)
         self.assertEqual(block["queue_unstaffed"], [])
-        # A programme with no queue named carries no
+        # A program with no queue named carries no
         # block key at all — honest absence.
         self.assertNotIn("lane_block", entries["specimen-tenant"])
         self.assertNotIn("lane_block", entries["specimen-platform"])

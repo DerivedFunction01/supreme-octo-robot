@@ -491,7 +491,7 @@ allowance covers the standard class only, applies at the
 admission check and at renewal re-creation for the record's
 own declared class, and admits nothing undeclared:
 compute-bound work declares itself so and keeps the strong
-shapes, under any programme. Fresh agent starts under the
+shapes, under any program. Fresh agent starts under the
 allowance are still caller-start-refused — creation stays
 with the panel, the standing duty, and demand consumption,
 as for every class.

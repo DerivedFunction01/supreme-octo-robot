@@ -1,7 +1,7 @@
 # Overlay inventory — owner-attention (existential capture)
 
 Attention's capture was existential: every registry the
-product owns — handlers, programmes, rules, templates,
+product owns — handlers, programs, rules, templates,
 the vocabulary registries — plus presence and the
 decision queue lived only in one untracked file,
 `var/data/state.json`, written through the API and
@@ -11,7 +11,7 @@ lost, every registry it owned was lost with it.
 
 **The store migrated verbatim as data** — never as code,
 never re-entered by hand. At capture it carried 10
-handlers, 3 programmes, 47 sends, 53 items, and the
+handlers, 3 programs, 47 sends, 53 items, and the
 vocabulary registries as records (rules, templates with
 versions, status codes, fields, wait classes, item
 kinds, action rules), presence with its expectation set,
@@ -37,9 +37,9 @@ reference only: the value was never copied, read into
 any file, printed, or hashed.
 
 **Paths out of the repo are data too.** The store's
-programme rows and the pinned settings carried paths
+program rows and the pinned settings carried paths
 into sibling repos and goal workspaces — the run-records
-directory, programme worktree roots, record locations,
+directory, program worktree roots, record locations,
 contract paths, the armed directory, the bridge-token
 path. They were inventoried so the consolidation
 re-based them deliberately instead of silently breaking

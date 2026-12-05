@@ -93,10 +93,10 @@ def _event(conn, item_id, kind, actor, detail=None):
 
 
 def ensure_programme(db_path, slug, actor=""):
-    """A programme's register space (plan §2.5): created
+    """A program's register space (plan §2.5): created
     on first discovery, idempotent — the space existing
-    is a row in programmes, and every write path ensures
-    its own programme before writing under it."""
+    is a row in programs, and every write path ensures
+    its own program before writing under it."""
     if not slug:
         raise RegisterError(400, "programme slug is required")
     conn = connect(db_path)
@@ -321,10 +321,10 @@ def list_events(db_path, item_id):
 
 
 def list_programmes(db_path):
-    """Every discovered programme with its register
+    """Every discovered program with its register
     counts (open / ready / doing headline + the full
     state split) — the roll-up read S7 prints and the
-    denominator source S3 measures against. A programme
+    denominator source S3 measures against. A program
     with no rows yet counts zero; it does not vanish."""
     conn = connect(db_path)
     try:

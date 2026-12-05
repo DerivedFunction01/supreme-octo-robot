@@ -8,7 +8,7 @@ nested maps by two-space indentation, lists of scalars
 (bare, single- or double-quoted, integers, booleans,
 null). A mapping key stands bare (ended at the first
 colon) or quoted — a quoted key may carry a colon of its
-own, the form a lane caller (programme:lane) is keyed by.
+own, the form a lane caller (program:lane) is keyed by.
 Anything outside the subset is an error, never a guess.
 """
 import re
@@ -73,7 +73,7 @@ def _split_key(text, where, line_no):
     at the first colon; a quoted key ends at its closing
     quote and the colon follows it — the form a key
     carrying a colon of its own must take (a lane caller
-    in the caller registry's programme:lane grammar,
+    in the caller registry's program:lane grammar,
     routed exactly by the restart-reconcile owners
     config)."""
     if text[:1] in ("'", '"'):

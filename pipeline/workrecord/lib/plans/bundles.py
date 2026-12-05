@@ -152,10 +152,10 @@ PROGRESS_DEFAULT_CADENCE = "15m"
 
 
 # The goal contract (goal-prompt contract plan):
-# a programme's standing bundle may carry
+# a program's standing bundle may carry
 # a contract — contract.md in the bundle directory —
 # as a field block. Four fields are filled per
-# programme (Programme, Objective, Complete when,
+# program (Program, Objective, Complete when,
 # Work record); the other three are the template's
 # verbatim clauses everywhere — handwritten variants
 # are a defect. The template text below is the plan's
@@ -205,7 +205,7 @@ _CONTRACT_LINE_RE = re.compile(
 def render_contract(programme, objective, complete_when,
                     work_record) -> str:
     """The contract block as file text: the four
-    per-programme fields filled, the three fixed
+    per-program fields filled, the three fixed
     clauses verbatim from CONTRACT_FIXED."""
     filled = {
         "Programme": programme,

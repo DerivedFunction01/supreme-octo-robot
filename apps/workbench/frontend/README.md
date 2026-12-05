@@ -41,7 +41,7 @@ the pipeline.
   checked field-identical against the fixture), the
   progress-entry render (no `migrated` stamp family), the
   stall derivation (2 missed intervals), checkpoint lines.
-- `src/lib/seed.ts` + `src/lib/seed/` — invented programme
+- `src/lib/seed.ts` + `src/lib/seed/` — invented program
   content in the pinned served shapes for the census's 11
   canonical projects. The live workbench state stores were
   never read or copied.

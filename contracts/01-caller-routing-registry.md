@@ -1,13 +1,13 @@
 # 01 — Caller + routing registry
 
 **Canonical owner:** the pipeline registry — one directory for
-callers, handles, programmes, and caller→chat routing. All
+callers, handles, programs, and caller→chat routing. All
 four apps consume it; none keeps a local copy. The
 implementation homes in `pipeline/registry/`.
 
 **The contract in one line:** every actor the harness can name
 — thread caller, machinery caller, token caller, attention
-handle, programme — resolves in this one registry, in one of
+handle, program — resolves in this one registry, in one of
 three natures that are never blurred.
 
 ## Parties
@@ -16,13 +16,13 @@ three natures that are never blurred.
   tables — operator-written only; no code writes them), the
   code itself (machinery constants), the owner's mint verb
   (token callers), attention's API writers (handlers,
-  programmes; their tracked seed/export form is the
+  programs; their tracked seed/export form is the
   registry's `seed.py`).
 - **Consumers:** the runner's wrapper seams (claim
   validation), the scheduler connector (authentication), the
   bridge-wake minter and the runner's liveness escalation
   (routing), attention's dispatch (target resolution) and
-  evaluator (programme declarations), the shell (the
+  evaluator (program declarations), the shell (the
   programme/lane directory).
 
 ## The three caller natures
@@ -79,10 +79,10 @@ three natures that are never blurred.
    permission, pushes, acquires a lease, or writes a
    calendar.
 
-## Handles and programmes
+## Handles and programs
 
 Attention's two registries join this contract: handlers and
-programmes are API-written rows in the one untracked state
+programs are API-written rows in the one untracked state
 store, and the registry's seed/export step
 (`pipeline/registry/seed.py`) gives them a tracked
 seed/export form — `handlers.json` and `programmes.json`
@@ -94,9 +94,9 @@ on export.
   `fixtures/attention-handler.json`, the demo seed's first
   row — the live registry's rows share this shape). Written by upsert;
   omitted fields are preserved from the existing entry.
-  Handle → thread is the dispatch routing half; programme
+  Handle → thread is the dispatch routing half; program
   membership is not on the handler.
-- **Programme registry** — the supervision directory proper:
+- **Program registry** — the supervision directory proper:
   `{slug, label, handles[], cadence_minutes,
   staffing_band{min, max}, escalation_hours, venue,
   rule_text, settled[], commissions[], worktree_roots[],
@@ -204,7 +204,7 @@ them empty.
 
 RUN3 (caller attribution semantics, whole), SCH7 (token
 registry discipline + no-authority boundary), ATT11
-(programme declaration fields + contract-sourced fields),
+(program declaration fields + contract-sourced fields),
 SCH8 (routing tables; the rule rides 05).
 
 ## Store form
@@ -212,5 +212,5 @@ SCH8 (routing tables; the rule rides 05).
 The registry is one store with the three natures distinct
 and the seed/example pattern intact (contract 04). Venue
 claims: no caller or routing row carries a venue key;
-programme rows carry a `venue` declaration, which is a
+program rows carry a `venue` declaration, which is a
 different field and stays.

@@ -21,7 +21,7 @@ Findings first:
   scheduler-registry YAML entries and owner-attention
   armed-row JSON files into the sibling repos. Those two
   write contracts are the sharpest cross-cutting seams in
-  the whole programme.
+  the whole program.
 - The token system is a single DTCG file with a
   deterministic generator producing checked-in CSS; it
   is consumed only inside this repo at review. Kit
@@ -113,7 +113,7 @@ todo write — the outcome rides the writer's result.
   `wb-armed-<project-slug>-<todo-id-lowercase>.json`.
   The row carries handle (= the todo id itself — harness
   todos record no posting lane, and the writer refuses
-  to guess one), programme, project, todo, title, bundle,
+  to guess one), program, project, todo, title, bundle,
   cadence, armed stamp, status, and its source stamp;
   written atomically (`.tmp` + rename, sorted keys).
   Terminal/disarmed/archived deletes the row; a

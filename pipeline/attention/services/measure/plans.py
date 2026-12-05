@@ -2,7 +2,7 @@
 plan, Step 3): the tracked plan files read as data —
 per-step estimates and step state in the forms the
 plan corpus actually carries — snapshotted per
-programme on the slow loop for the staffing measure's
+program on the slow loop for the staffing measure's
 overdue evaluation.
 
 The forms pinned, from the corpus as it stands:
@@ -42,11 +42,11 @@ The forms pinned, from the corpus as it stands:
   (Status: proposed or draft) — the whole plan is
   then owner-held.
 
-Attribution: a plan file belongs to one programme —
-the repository root's plans to the programme whose
+Attribution: a plan file belongs to one program —
+the repository root's plans to the program whose
 slug names the repository root, a declared worktree
-root's plans to that root's programme; first
-attribution wins, and a plan no programme's roots
+root's plans to that root's program; first
+attribution wins, and a plan no program's roots
 reach is not read. The `finished/` folder is not
 enumerated: its plans read complete and could raise
 nothing.
@@ -286,7 +286,7 @@ def parse_plan(text: str, name: str) -> dict:
 
 
 def _roots(state: dict, store_row: dict | None) -> list:
-    """The roots a programme's plan files are read
+    """The roots a program's plan files are read
     from: its declared worktree roots, globbed in the
     frontier collector's discipline. The repository
     root is attributed separately, by slug."""
@@ -302,10 +302,10 @@ def _roots(state: dict, store_row: dict | None) -> list:
 
 
 def collect(state: dict, now: datetime) -> bool:
-    """Snapshot, per active programme, the plans its
+    """Snapshot, per active program, the plans its
     roots carry, parsed in the pinned forms. A plan
-    file attributes to exactly one programme — the
-    repository root's to the programme whose slug
+    file attributes to exactly one program — the
+    repository root's to the program whose slug
     names the root, a worktree root's to its owner —
     and first attribution wins. True when the
     snapshot changed."""

@@ -1,6 +1,6 @@
 """Continuation dispatch: a measured stall in a declared
-programme dispatches its own continue ping to the owning
-thread, repeating on the programme's cadence until the
+program dispatches its own continue ping to the owning
+thread, repeating on the program's cadence until the
 measure itself clears — never an acknowledgement.
 
 The implementation is split along its seams —

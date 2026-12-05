@@ -67,9 +67,9 @@ because live platform ops ride them: `render_units.py`
   + `watchdog.sh`).
 - **Attention store**: migrated census-identical
   before and after on every carried key (handlers,
-  items, sends, armed rows, programmes), loading
+  items, sends, armed rows, programs), loading
   through the mega
-  `AttentionStateStore`; the programme declaration's
+  `AttentionStateStore`; the program declaration's
   locations re-based to the mega repo in the same act.
 - **Work-record store**: migrated by
   `migrate_workrecord.py` — registry DB SHA-256 equal
@@ -86,7 +86,7 @@ because live platform ops ride them: `render_units.py`
   was not rewritten: historical legacy mentions in the
   attention store stand as written and join through
   `legacy_id`. One armed record was dispositioned in
-  advance: a tenant programme's todo (bundle
+  advance: a tenant program's todo (bundle
   `2026-11-12-<tenant>-programme`; legacy id
   `t-01M7860FNPKG0BN2RW0SCB9RWZ`) whose record is
   missing `created` — it renamed as-is, proven safe,

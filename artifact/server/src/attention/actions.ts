@@ -1,6 +1,6 @@
 // Attention actions: the set the mega attention app's live
 // store calls (design §1) — the reads (glance, today,
-// digest, registries, rules, programmes, sends, handler
+// digest, registries, rules, programs, sends, handler
 // detail, wait detail) and the writes the store performs
 // (presence, digest prefs, item/handler actions, handler
 // mute/unmute, rule add/preview, the five vocab adds).

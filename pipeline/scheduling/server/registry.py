@@ -156,7 +156,7 @@ OVERLAY_DIR = "bodies"
 # The jobs overlay: a sibling jobs-overlay/ directory beside
 # the tracked jobs/ set, untracked by design, carries the
 # deployment's instance jobs — entries serving another
-# programme or this deployment instance (the fresh-instance
+# program or this deployment instance (the fresh-instance
 # test) — while the tracked set carries the system jobs a
 # fresh instance validates alone. A checkout without the
 # overlay loads the tracked set alone.

@@ -150,7 +150,7 @@ CREATE TABLE events (
 
 
 def build_register_db(path):
-    """A production-shape register: one programme the
+    """A production-shape register: one program the
     armed coverage does not know, carrying a stale
     claimable row, a fresh one, a prereq-blocked one, an
     overdue claimed row, and a done row."""
@@ -489,7 +489,7 @@ class GapOverviewCase(unittest.TestCase):
                 "lanes_stopped": 1,
             },
         )
-        # The armed programme's own intake is undisturbed.
+        # The armed program's own intake is undisturbed.
         self.assertEqual(
             ov["coverage"]["proj"],
             {"armed": 4, "doing": 3, "flagged": 1, "active_runs": 2},

@@ -61,7 +61,7 @@ class LoadCase(unittest.TestCase):
 class RoundTripCase(unittest.TestCase):
     def test_quoted_key_carrying_a_colon_round_trips(self):
         # A key with a colon of its own (a lane caller in
-        # the programme:lane grammar) stands quoted; the
+        # the program:lane grammar) stands quoted; the
         # bare form would misparse as key + scalar.
         text = 'owners:\n  "prog:lane-7":\n    chat: "chat-lane"\n'
         data = registry.parse_yaml(text, where="owners.yaml")
