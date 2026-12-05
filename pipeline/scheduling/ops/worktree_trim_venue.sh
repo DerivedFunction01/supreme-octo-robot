@@ -78,7 +78,7 @@
 # (bad arguments, no venue home).
 #
 # Overrides (tests, fixtures): WORKTREE_TRIM_VENUE_HOME,
-# WT_TRIM_VENUE_RUN_CAP (default 300),
+# WT_TRIM_VENUE_RUN_CAP (default 150),
 # WT_TRIM_VENUE_RUN_BYTES (default 77309411328),
 # WT_TRIM_VENUE_RUN_BYTES_JOBS (measure parallelism;
 # default nproc), WT_TRIM_VENUE_RUN_BYTES_MEASURE_SECS
@@ -98,7 +98,7 @@ VENUE_HOME="${WORKTREE_TRIM_VENUE_HOME:-$HOME}"
 # file out of the tree and runs it detached, so the shared
 # module cannot be sourced here.
 export PATH="$VENUE_HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-RUN_CAP="${WT_TRIM_VENUE_RUN_CAP:-300}"
+RUN_CAP="${WT_TRIM_VENUE_RUN_CAP:-150}"
 RUN_BYTES="${WT_TRIM_VENUE_RUN_BYTES:-77309411328}"
 RUN_BYTES_JOBS="${WT_TRIM_VENUE_RUN_BYTES_JOBS:-}"
 RUN_BYTES_MEASURE_SECS="${WT_TRIM_VENUE_RUN_BYTES_MEASURE_SECS:-600}"
