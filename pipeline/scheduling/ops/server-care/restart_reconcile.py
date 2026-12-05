@@ -328,7 +328,12 @@ def scan_fired(db_path, cache=None):
     mark are read and folded in. The ledger is append-only
     with AUTOINCREMENT ids, so the delta fold is exact; a
     caller that persists the cache makes the next pass read
-    only its own interval's events."""
+    only its own interval's events. The delta read rides
+    the rowid range past the mark (the kind index scans
+    the whole fired history instead), and the closed set
+    is pruned to pairs whose start is still in the map —
+    a closed pair is consulted only in the pass that
+    folds its terminal event."""
     if not os.path.exists(db_path):
         return [], set()
     last_id = 0
@@ -346,14 +351,29 @@ def scan_fired(db_path, cache=None):
     try:
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         try:
-            rows = con.execute(
-                "SELECT id, record FROM events WHERE kind IN "
-                + FIRED_KINDS + " AND id > ? ORDER BY id",
-                (last_id,)).fetchall()
+            if last_id:
+                # The delta path rides the rowid range: the
+                # events past the high-water mark are a few
+                # hundred rows, read directly and filtered
+                # by kind here. The kind index cannot serve
+                # this query — it holds every historical row
+                # of the three kinds, so a kind-first plan
+                # scans the ledger's whole fired history on
+                # every pass to find one interval's events.
+                rows = con.execute(
+                    "SELECT id, record FROM events "
+                    "WHERE id > ? ORDER BY id",
+                    (last_id,)).fetchall()
+            else:
+                rows = con.execute(
+                    "SELECT id, record FROM events WHERE kind IN "
+                    + FIRED_KINDS + " AND id > ? ORDER BY id",
+                    (last_id,)).fetchall()
         finally:
             con.close()
     except sqlite3.Error as exc:
         raise OSError(f"fired ledger unreadable: {exc}") from exc
+    delta = last_id > 0
     for event_id, raw in rows:
         last_id = max(last_id, event_id)
         try:
@@ -361,6 +381,9 @@ def scan_fired(db_path, cache=None):
         except ValueError:
             continue
         if not isinstance(rec, dict):
+            continue
+        if delta and rec.get("kind") not in (
+                "run_started", "run", "interrupted"):
             continue
         key = (rec.get("job_id"), rec.get("due"))
         if None in key:
@@ -373,6 +396,15 @@ def scan_fired(db_path, cache=None):
             }
         else:
             closed.add(key)
+    # A closed pair matters only while its start is in the
+    # map: it closes a reported episode in the pass that
+    # folds its terminal event, and after that pass its
+    # start leaves the open map and the pair can never be
+    # consulted again (event ids only move forward, so no
+    # later fold replays its start). Pruning the rest keeps
+    # the cache at the size of the live population instead
+    # of every pair ever closed.
+    closed = {key for key in closed if key in started}
     open_records = [rec for key, rec in started.items()
                     if key not in closed]
     if cache is not None:
