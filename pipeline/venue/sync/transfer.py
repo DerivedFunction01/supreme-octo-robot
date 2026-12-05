@@ -48,7 +48,7 @@ PART_BACKOFF_S = 5
 # themselves they multiply silently — 3 attempts × the
 # whole-transfer retry priced a one-part file at ~7 hours
 # of silent burn inside a launch window whose record
-# showed nothing (the 2026-12-02 upload wedge). The
+# showed nothing (the upload wedge). The
 # budget is what the retry loops consult between
 # attempts: a healthy file crosses in well under a minute
 # even with slow execs, so 1200 s prices twenty healthy

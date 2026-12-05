@@ -2,7 +2,7 @@
 progress stamps, the session stall gate, and the Colab
 stale-starting settle.
 
-The specimen (2026-12-02): sixteen Colab launches sat in
+The specimen: sixteen Colab launches sat in
 starting / uploading for hours — the session's exec
 channel stalled in an episode, each launch's retry
 discipline multiplied the stall into hours of silent

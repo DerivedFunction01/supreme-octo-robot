@@ -44,7 +44,7 @@ Per-job verdicts:
   contributes no live tree to the venue state below —
   the state never inherits "wedged" (nor a false
   "advancing") from a run that never started. The
-  specimen (2026-12-04, the bake-off fire): a launcher
+  specimen (the bake-off fire): a launcher
   killed inside its upload window, after its warm
   session was assigned, left its run directory standing
   on a healthy session; two samples read the directory

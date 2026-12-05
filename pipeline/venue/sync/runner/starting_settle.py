@@ -74,7 +74,7 @@ def _colab_starting_launch_test(rec: dict) -> dict | None:
     inline with a clock that read attendance stamps and
     the record file's mtime. The specimen class: a launch
     window whose firing process died mid-window (the
-    2026-12-02 upload wedge left sixteen records at
+    upload wedge left sixteen records at
     starting / uploading with frozen evidence for hours)
     strands the record pre-launch, reading as in-flight
     work and holding its caller's claim evidence. The

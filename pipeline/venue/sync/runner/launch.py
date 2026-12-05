@@ -215,7 +215,7 @@ def upload_one(session: str, src: Path, dest_name: str, tag: str, remote_dir: st
     (starting_settle._freshest_launcher_stamp) reads the
     stamp as launcher evidence, and a live-but-slow window
     refreshes it per call while a dead one ages from its
-    last call. The kill specimen (2026-12-04) landed
+    last call. The kill specimen landed
     inside this function's verify-probe exec, ~45 s after
     the record's birth, with no stamp between birth and
     the probe to say the window had ever moved."""

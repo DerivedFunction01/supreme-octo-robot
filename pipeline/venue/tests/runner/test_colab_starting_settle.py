@@ -6,7 +6,7 @@ the two-hour bound — and never on attendance stamps, a
 live daemon driver, a fresh progress stamp, or a fresh
 window heartbeat.
 
-The specimen (2026-12-02): sixteen Colab launches sat in
+The specimen: sixteen Colab launches sat in
 starting / uploading for hours while their channel
 stalled; the settle is the cure's backstop (the
 upload-window cure's leg d, split from

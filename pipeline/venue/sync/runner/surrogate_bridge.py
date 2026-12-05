@@ -11,7 +11,7 @@ swaps for the real credential on the outbound request to
 the credential's registered host. Both facilities are
 VM-local — a venue job environment carries neither the
 socket nor the proxy route (probed on local-main and on a
-Colab session, 2026-11-30) — so a manifest that declares
+Colab session) — so a manifest that declares
 `surrogate` gets them bridged at dispatch:
 
 - one bridge ssh process per run, over the venue's own

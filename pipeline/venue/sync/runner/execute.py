@@ -427,7 +427,7 @@ def execute(ctx: dict) -> int:
 
         # A launch-exec TIMEOUT is not a failed launch: the
         # exec rides the same stalling channel as the uploads
-        # (the 2026-12-02 wedge reached it solo — two resumes
+        # (the upload wedge reached it solo — two resumes
         # died on "launch exec timed out" inside one stall
         # episode while the instance answered a probe exec in
         # seconds), and a timed-out bootstrap may already have

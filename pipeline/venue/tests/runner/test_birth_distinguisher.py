@@ -2,7 +2,7 @@
 launcher is provably dead settles launch-lost on its
 birth stamps alone.
 
-The specimen class (2026-12-04): foreground fires killed
+The specimen class: foreground fires killed
 after the claim but before any launch stamp landed —
 killed by a bounded firing context's cleanup during a
 minutes-long pre-acquire stretch — froze at "starting"

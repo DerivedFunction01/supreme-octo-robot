@@ -1,4 +1,4 @@
-"""Venue-parity guard (the owner's ruling, 2026-12-01):
+"""Venue-parity guard (the owner's ruling):
 align the venue kinds' features — no venue kind may carry a
 feature the other lacks, enforced by a scanner, because
 without enforcement all work drifts onto one kind. This

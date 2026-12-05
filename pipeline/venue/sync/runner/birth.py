@@ -26,7 +26,7 @@ record indistinguishable from a machinery freeze, and
 the only verdict that could reach it was the
 stale-starting clock: a two-hour time proxy over launcher
 stamps, behind a venue session read. The specimen
-(2026-12-04): three foreground fires of one job, killed
+: three foreground fires of one job, killed
 by the scheduler ops route's killpg during a minutes-long
 pre-acquire stretch after a restart, froze at "starting"
 with no evidence on the record that anything had died.
@@ -49,7 +49,7 @@ before the window opens; the local birth literal
 carries it from the record's first save — so its
 presence says where a launch would land, never that
 one began. The specimen that proved the point
-(2026-12-04, the bake-off fire): the session was warm,
+(the bake-off fire): the session was warm,
 the kill landed after assignment but inside the
 window's first upload, and the record wore its session
 stamp at "starting" with no launch stamps — under a

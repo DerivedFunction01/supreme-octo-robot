@@ -2,7 +2,7 @@
 """The launch upload window's stall policy: one wall
 budget per file, and the session-level stall gate.
 
-The window's failure shape (measured 2026-12-02): the
+The window's failure shape (measured): the
 session's exec channel stalls in episodes — the CLI
 transport's ~10 s internal read timeout fires under
 proxy load while the session is healthy (launch.py's

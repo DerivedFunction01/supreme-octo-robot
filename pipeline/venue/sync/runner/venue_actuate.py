@@ -29,7 +29,7 @@ leaf turns verdicts into the mechanism's three acts:
   silence. Classification, sampling, and reporting for
   the population are untouched; only the kill is held.
   The standing suspension is the derivative-user
-  population's, commissioned 2026-12-04 after the
+  population's, commissioned after the
   actuator reaped derivative-efts-counts-item2-cr-eq-
   20261205T011151Z at 01:28:01Z on a frozen-evidence
   "wedged" verdict (cpu_delta_s 0.0) while the sampler
