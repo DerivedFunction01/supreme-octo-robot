@@ -15,7 +15,7 @@ import type { AppViewModule, ViewProps } from "../../lib/view-contract";
 import { taxprepMeta } from "./meta";
 import { TaxPrepView } from "./TaxPrepView";
 
-import "../../../taxprep/src/app.css";
+import "../../../../taxprep/src/app.css";
 import "./taxprep-theme.css";
 
 function TaxPrepComponent(_props: ViewProps) {
