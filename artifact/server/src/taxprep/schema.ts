@@ -1,9 +1,9 @@
-// Drizzle schema for the tax prep artifact, per the canonical source
-// (~/workspace/tax-receipts/artifact/README.md, "Storage schema").
+// Drizzle schema for the taxprep actions, per the canonical
+// source (the tax-receipts artifact README, "Storage schema").
 //
-// Three record sets; the seeded list itself ships in the client
-// (items.json) and state lives here, keyed by item slug, so a list
-// update never wipes state.
+// Three record sets; the seeded list itself ships in the
+// client (views/taxprep/items.ts) and state lives here,
+// keyed by item slug, so a list update never wipes state.
 
 import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 

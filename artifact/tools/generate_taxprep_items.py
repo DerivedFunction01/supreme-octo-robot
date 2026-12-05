@@ -17,6 +17,7 @@ Run by artifact/deploy-taxprep.sh before every deploy, and
 directly whenever the synced sample changes. --check proves
 both outputs are current without writing.
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -106,12 +107,16 @@ def render_status(seed):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true",
+                        help="prove both outputs are current without writing")
+    args = parser.parse_args()
     seed = yaml.safe_load(SAMPLE.read_text(encoding="utf-8"))
     outputs = {
         ITEMS_OUT: render_items(seed),
         STATUS_OUT: render_status(seed),
     }
-    if "--check" in sys.argv:
+    if args.check:
         stale = [str(p) for p, text in outputs.items()
                  if not p.exists() or p.read_text(encoding="utf-8") != text]
         if stale:
