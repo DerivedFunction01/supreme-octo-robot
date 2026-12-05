@@ -38,6 +38,15 @@ older lines read exactly as before. Editor identity
 fan-out runs N editors over M worktrees, and a line
 names the one worktree its move ran in beside the
 editor who made it.
+
+Backfilled: a transition reconstructed after the fact
+from external evidence (the coding-estimate backfill)
+carries `backfilled: true` and a `source` naming the
+record the instant derives from — the marked form
+`lib/plans/timing.py` reads. Present only on lines
+whose writer supplied them, on the worktree
+precedent; no production writer emits the marked form
+except the one-shot backfill.
 """
 
 import json
@@ -50,7 +59,8 @@ TRANSITION_PREFIX = "transition: "
 
 def transition_line(*, verb, field=None, old=None,
                     new=None, actor=None, at=None,
-                    worktree=None) -> str:
+                    worktree=None, backfilled=False,
+                    source=None) -> str:
     """One transition line in the block's format."""
     record = {
         "at": at or now_iso(),
@@ -60,6 +70,10 @@ def transition_line(*, verb, field=None, old=None,
         "old": old,
         "new": new,
     }
+    if backfilled:
+        record["backfilled"] = True
+    if source is not None:
+        record["source"] = source
     if worktree is not None:
         record["worktree"] = worktree
     return TRANSITION_PREFIX + json.dumps(
@@ -151,7 +165,8 @@ def append_transition_line(body: str, line: str) -> str:
 
 def append_transition(body: str, *, verb, field=None,
                       old=None, new=None, actor=None,
-                      at=None, worktree=None) -> str:
+                      at=None, worktree=None,
+                      backfilled=False, source=None) -> str:
     """THE helper: body text + one transition → body
     text with the transition appended, in the block.
     Pure — no I/O; the caller folds the result into
@@ -160,4 +175,5 @@ def append_transition(body: str, *, verb, field=None,
         body,
         transition_line(verb=verb, field=field, old=old,
                         new=new, actor=actor, at=at,
-                        worktree=worktree))
+                        worktree=worktree,
+                        backfilled=backfilled, source=source))

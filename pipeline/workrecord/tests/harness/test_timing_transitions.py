@@ -13,6 +13,7 @@ never falsify a transition's recorded `old` value.
 All state lives in tmp dirs — no live store touched.
 """
 
+import json
 import sys
 import tempfile
 import unittest
@@ -393,6 +394,50 @@ class TestBundleWrites(Fixture):
         parsed = parser.parse_contract(
             contract.parent)
         self.assertTrue(parsed["complete"])
+
+
+class MarkedTransitionTests(unittest.TestCase):
+    """The marked (backfilled) form: the helper emits it
+    only when a writer supplies the keys, it round-trips
+    through the reader intact, and an unmarked line is
+    byte-identical to the pre-change form."""
+
+    def test_marked_line_matches_fixture_construction(self):
+        line = tr.transition_line(
+            verb="set-status", field="status", old="todo",
+            new="doing", actor="seat", at=AT,
+            backfilled=True, source="run-1")
+        record = {"at": AT, "actor": "seat",
+                  "verb": "set-status", "field": "status",
+                  "old": "todo", "new": "doing",
+                  "backfilled": True, "source": "run-1"}
+        self.assertEqual(
+            line, "transition: " + json.dumps(
+                record, ensure_ascii=False))
+
+    def test_marked_line_round_trips(self):
+        body = tr.append_transition(
+            "", verb="set-status", field="status",
+            old="doing", new="done", actor="seat", at=AT,
+            backfilled=True, source="run-2")
+        records = tr.transitions_in(body)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["backfilled"], True)
+        self.assertEqual(records[0]["source"], "run-2")
+        self.assertEqual(records[0]["new"], "done")
+
+    def test_unmarked_line_is_byte_identical(self):
+        line = tr.transition_line(
+            verb="set-status", field="status", old="todo",
+            new="doing", actor="seat", at=AT)
+        record = {"at": AT, "actor": "seat",
+                  "verb": "set-status", "field": "status",
+                  "old": "todo", "new": "doing"}
+        self.assertEqual(
+            line, "transition: " + json.dumps(
+                record, ensure_ascii=False))
+        self.assertNotIn("backfilled", line)
+        self.assertNotIn("source", line)
 
 
 if __name__ == "__main__":
