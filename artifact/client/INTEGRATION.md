@@ -62,6 +62,7 @@ always beginning with `/`.
 | `#/scheduler[/<subroute>]` | `src/views/scheduler/` |
 | `#/attention[/<subroute>]` | `src/views/attention/` |
 | `#/runner[/<subroute>]` | `src/views/runner/` |
+| `#/taxprep[/<subroute>]` | `src/views/taxprep/` |
 
 Unknown hashes land on the Launcher, never a blank.
 

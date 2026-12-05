@@ -68,6 +68,16 @@ function AttentionGlyph() {
   );
 }
 
+function TaxPrepGlyph() {
+  return (
+    <svg {...glyphProps()}>
+      <path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8h6" />
+      <path d="M9 12h6" />
+    </svg>
+  );
+}
+
 export function SettingsGlyph() {
   return (
     <svg {...glyphProps()}>
@@ -96,6 +106,12 @@ export const APP_META: Record<AppId, AppMeta> = {
     tileStyle: { background: "linear-gradient(160deg,#56B4E9,#0072B2)" },
     glyph: <RunnerGlyph />,
   },
+  taxprep: {
+    id: "taxprep",
+    name: "Tax Prep",
+    tileStyle: { background: "linear-gradient(160deg,#4caf7d,#2e7d52)" },
+    glyph: <TaxPrepGlyph />,
+  },
   attention: {
     id: "attention",
     name: "Attention",
@@ -115,4 +131,5 @@ export const LAUNCHER_ORDER: AppId[] = [
   "workbench",
   "runner",
   "attention",
+  "taxprep",
 ];

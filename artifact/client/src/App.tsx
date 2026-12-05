@@ -63,6 +63,7 @@ import { attentionMeta } from "./views/attention/meta";
 import { useServedPresence } from "./views/attention/presence";
 import { runnerMeta } from "./views/runner/meta";
 import { schedulerMeta } from "./views/scheduler/meta";
+import { taxprepMeta } from "./views/taxprep/meta";
 import { workbenchMeta } from "./views/workbench/meta";
 
 /** The shell-facing half of each mount (INTEGRATION.md
@@ -74,6 +75,7 @@ const VIEW_META: Record<AppId, Omit<AppViewModule, "Component">> = {
   scheduler: schedulerMeta,
   attention: attentionMeta,
   runner: runnerMeta,
+  taxprep: taxprepMeta,
 };
 
 /** Each app view's component tree, mounted on first
@@ -100,6 +102,9 @@ const LAZY_COMPONENTS: Record<AppId, ComponentType<ViewProps>> = {
   ),
   runner: lazy(() =>
     import("./views/runner").then((m) => ({ default: m.runnerView.Component })),
+  ),
+  taxprep: lazy(() =>
+    import("./views/taxprep").then((m) => ({ default: m.taxprepView.Component })),
   ),
 };
 

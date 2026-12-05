@@ -1,8 +1,10 @@
 // The one server of the rebuilt superapp (design §2(a)):
-// this module aggregates the four apps' action sets into
+// this module aggregates the five apps' action sets into
 // the space's single Actions registry. The sets live in
 // per-app modules (./workbench, ./scheduler, ./attention,
-// ./runner — each with its actions/bridge/config set, the
+// ./runner, ./taxprep — the first four with their
+// actions/bridge/config sets, taxprep with direct actions
+// over the space's own database, the
 // workbench original's file discipline), and the five
 // privileged contracts they ride are registered in
 // ./privileged.ts. Action names are the apps' own (the
@@ -14,13 +16,15 @@ import type { ActionsModule } from "@hatch/space-sdk";
 import { attentionActions } from "./attention/actions";
 import { runnerActions } from "./runner/actions";
 import { schedulerActions } from "./scheduler/actions";
+import { taxprepActions } from "./taxprep/actions";
 import { workbenchActions } from "./workbench/actions";
 
-export { attentionActions, runnerActions, schedulerActions, workbenchActions };
+export { attentionActions, runnerActions, schedulerActions, taxprepActions, workbenchActions };
 
 export const Actions = {
   ...workbenchActions,
   ...schedulerActions,
   ...attentionActions,
   ...runnerActions,
+  ...taxprepActions,
 } satisfies ActionsModule;

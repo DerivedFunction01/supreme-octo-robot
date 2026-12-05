@@ -8,7 +8,7 @@
 
 import type { ComponentType } from "react";
 
-export type AppId = "workbench" | "scheduler" | "attention" | "runner";
+export type AppId = "workbench" | "scheduler" | "attention" | "runner" | "taxprep";
 
 /** Live nav counts reported by a view mount, keyed by its
  *  nav items' keys. `hot` renders the vermilion badge (the

@@ -1,0 +1,62 @@
+/* Taxprep token adapter — INTEGRATION.md §9 form: the
+   view composes on the kit's --ui-* tokens only. The tax
+   component stylesheet (artifact/taxprep/src/app.css,
+   synced from the tax-receipts source of record) names
+   its values through --tp-* variables; this adapter is
+   the single place those names are bound, scoped to the
+   view root, and every colour and surface value comes
+   from a kit token. The structural constants (spacing
+   steps, radii steps, the column measure, the touch
+   target) carry the tax layout's rhythm, which is layout,
+   not theme. */
+
+.taxprep-view {
+  --tp-accent: var(--ui-accent);
+  --tp-accent-hover: var(--ui-accent-hover);
+  --tp-on-accent: #ffffff;
+  --tp-canvas: var(--ui-surface-canvas);
+  --tp-surface-1: var(--ui-surface-1);
+  --tp-surface-2: var(--ui-surface-2);
+  --tp-surface-3: var(--ui-surface-3);
+  --tp-sunken: var(--ui-surface-sunken);
+  --tp-ink: var(--ui-content-primary);
+  --tp-ink-2: var(--ui-content-secondary);
+  --tp-ink-muted: var(--ui-content-muted);
+  --tp-border: var(--ui-border-default);
+  --tp-border-strong: var(--ui-border-strong);
+  --tp-badge-border: var(--ui-border-default);
+  --tp-danger: var(--ui-danger);
+  --tp-selection: var(--ui-accent-soft);
+  --tp-dot-needed: var(--ui-notify);
+  --tp-dot-received: var(--ui-okabe-bluish-green);
+  --tp-dot-na: var(--ui-content-muted);
+  --tp-dot-covered: var(--ui-okabe-blue);
+  --tp-focus-color: var(--ui-focus-ring);
+  --tp-font-family: var(--ui-font-ui);
+  --tp-line-body: var(--ui-line-height-base);
+  --tp-motion-ease: var(--ui-motion-ease);
+  --tp-motion-pop: var(--ui-motion-duration-pop);
+
+  --tp-border-width: 1px;
+  --tp-column-max: 720px;
+  --tp-dot-size: 10px;
+  --tp-focus-offset: 2px;
+  --tp-focus-width: 2px;
+  --tp-radius-sm: 6px;
+  --tp-radius-md: 10px;
+  --tp-radius-lg: 14px;
+  --tp-radius-pill: 999px;
+  --tp-scrollbar-thumb-radius: 4px;
+  --tp-scrollbar-width: 8px;
+  --tp-size-12: var(--ui-font-size-xs);
+  --tp-size-14: var(--ui-font-size-sm);
+  --tp-size-16: var(--ui-font-size-base);
+  --tp-size-20: var(--ui-font-size-xl);
+  --tp-space-1: 4px;
+  --tp-space-2: 8px;
+  --tp-space-3: 12px;
+  --tp-space-4: 16px;
+  --tp-space-5: 24px;
+  --tp-space-6: 32px;
+  --tp-touch: 44px;
+}

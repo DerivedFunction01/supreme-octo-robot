@@ -47,6 +47,7 @@ export const APP_IDS: readonly AppId[] = [
   "scheduler",
   "attention",
   "runner",
+  "taxprep",
 ];
 
 export function parseHash(hash: string): Route {
