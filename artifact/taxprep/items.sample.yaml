@@ -1,0 +1,314 @@
+# Fictional sample prep list — the single source of truth for the
+# prep-list definitions (groups, items, tax calls, amount flags).
+# Edit THIS file (or its live copy, items.yaml) and regenerate with
+# artifact/tools/generate_items.py; never hand-edit items-data.js.
+groups:
+- collapsed: false
+  name: Deductible
+  slug: deductible
+- collapsed: false
+  name: Conditional
+  slug: conditional
+- collapsed: false
+  name: Job documents
+  slug: job-documents
+- collapsed: false
+  name: Interest & investment income
+  slug: interest-income
+- collapsed: false
+  name: Other needed to file
+  slug: other-needed
+- collapsed: true
+  name: Not deductible
+  slug: not-deductible
+items:
+- amount_label: Interest paid
+  applicability: always
+  category: student-loan-interest
+  evidence: Form 1098-E from the loan servicer, or the interest-paid figure from the servicer account
+    if no 1098-E is issued.
+  group: deductible
+  has_amount: true
+  initial_status: needed
+  name: Student loan interest
+  slug: student-loan-interest
+  source: loan_servicer
+  source_label: loan-servicer
+  tax_call: federal
+  upload: true
+  why: Interest (never principal) on student loans may be deductible federally, subject to statutory caps
+    and income phase-outs; check the current-year rules at filing time.
+- amount_label: Total donated
+  applicability: always
+  category: donations
+  evidence: A charity receipt or a bank record for each donation.
+  group: deductible
+  has_amount: true
+  initial_status: needed
+  name: Charitable cash donations
+  slug: charitable-donations
+  source: upload
+  source_label: charity
+  tax_call: federal
+  upload: true
+  why: Cash donations to qualified charities may be deductible under the current-year rules; the receipt
+    or bank record is the evidence.
+- amount_label: null
+  applicability: always
+  category: uniforms-gear
+  evidence: Itemized receipts naming the items (itemized, not lump totals).
+  group: deductible
+  has_amount: false
+  initial_status: needed
+  name: Uniforms & required gear
+  slug: uniforms-gear
+  source: upload
+  source_label: uniform
+  tax_call: state_only
+  upload: true
+  why: Required uniform items not suitable for everyday wear, at actual amounts, may be deductible on
+    the state schedule for unreimbursed employee expenses. Not federally deductible.
+- amount_label: null
+  applicability: conditional
+  category: reservist-travel
+  evidence: Orders, the itemized lodging folio, meal and fuel receipts, the toll transaction statement,
+    and a mileage note.
+  group: conditional
+  has_amount: false
+  initial_status: needed
+  name: Reservist travel over 100 miles (overnight)
+  slug: reservist-travel
+  source: orders
+  source_label: travel
+  tax_call: both
+  upload: true
+  why: Reservist travel more than 100 miles from home with an overnight stay may be deductible federally
+    (Form 2106 to Schedule 1, capped at the federal per diem plus standard mileage, plus parking and tolls)
+    and on the state schedule from actual amounts. Judged trip by trip; see docs/locations.md for the
+    worked example.
+- amount_label: Total contributed
+  applicability: owner_enabled
+  category: retirement
+  evidence: The year-end account statement showing contributions.
+  group: conditional
+  has_amount: true
+  initial_status: na
+  name: Retirement account contributions
+  slug: retirement-contributions
+  source: owner_note
+  source_label: retirement
+  tax_call: federal
+  upload: true
+  why: Contributions to a traditional retirement account may be deductible subject to coverage and income
+    rules; the statement is the record.
+- amount_label: Total contributed
+  applicability: owner_enabled
+  category: health-savings
+  evidence: The year-end account statement showing contributions.
+  group: conditional
+  has_amount: true
+  initial_status: na
+  name: Health savings account contributions
+  slug: health-savings
+  source: owner_note
+  source_label: hsa
+  tax_call: federal
+  upload: true
+  why: Contributions made outside payroll may be deductible; contributions through payroll are already
+    excluded from wages and are not claimed twice.
+- amount_label: Interest paid
+  applicability: owner_enabled
+  category: mortgage-interest
+  evidence: Form 1098 from the mortgage servicer.
+  group: conditional
+  has_amount: true
+  initial_status: na
+  name: Mortgage interest
+  slug: mortgage-interest
+  source: upload
+  source_label: mortgage
+  tax_call: federal
+  upload: true
+  why: Mortgage interest on a primary home may be deductible if itemizing beats the standard deduction;
+    the 1098 is the evidence.
+- amount_label: Total paid
+  applicability: owner_enabled
+  category: medical
+  evidence: Itemized provider and pharmacy receipts.
+  group: conditional
+  has_amount: true
+  initial_status: na
+  name: Medical expenses
+  slug: medical-expenses
+  source: upload
+  source_label: medical
+  tax_call: federal
+  upload: true
+  why: Unreimbursed medical expenses may be deductible above the statutory income threshold if itemizing;
+    receipts are the record.
+- amount_label: null
+  applicability: always
+  category: w2-military
+  evidence: Retrieved automatically from the pay portal; no upload needed.
+  group: job-documents
+  has_amount: false
+  initial_status: covered_auto
+  name: Military pay W-2
+  slug: military-w2
+  source: pay_portal
+  source_label: military-w2
+  tax_call: reporting_only
+  upload: false
+  why: The military wage statement is needed to file; it is a reporting document, not a deduction.
+- amount_label: null
+  applicability: always
+  category: w2-civilian
+  evidence: Form W-2 issued by the civilian employer (the sample employer is Example Logistics Co.).
+  group: job-documents
+  has_amount: false
+  initial_status: needed
+  name: Civilian employer W-2
+  slug: civilian-w2
+  source: employer
+  source_label: civilian-w2
+  tax_call: reporting_only
+  upload: true
+  why: Every employer's W-2 is needed to file; wages are reported, not deducted.
+- amount_label: Interest earned
+  applicability: always
+  category: interest
+  evidence: Form 1099-INT from each bank or credit union (the sample bank is Example Bank).
+  group: interest-income
+  has_amount: true
+  initial_status: needed
+  name: Bank interest (1099-INT)
+  slug: bank-1099int
+  source: bank
+  source_label: bank
+  tax_call: reporting_only
+  upload: true
+  why: Interest income is reported on the return; the form is the evidence of the amount.
+- amount_label: Interest paid
+  applicability: conditional
+  category: student-loan-interest
+  evidence: Servicer payment-history export or year-end statement showing interest paid.
+  group: interest-income
+  has_amount: true
+  initial_status: na
+  name: Loan payment history (if no 1098-E)
+  slug: loan-payment-history
+  source: loan_servicer
+  source_label: loan-servicer
+  tax_call: reporting_only
+  upload: true
+  why: Fallback evidence for the student loan interest item when no 1098-E is issued. Mark N/A if a 1098-E
+    arrives.
+- amount_label: null
+  applicability: owner_enabled
+  category: dividends
+  evidence: Form 1099-DIV from the brokerage, if any account paid dividends.
+  group: interest-income
+  has_amount: false
+  initial_status: na
+  name: Brokerage dividends (1099-DIV)
+  slug: brokerage-dividends
+  source: upload
+  source_label: brokerage
+  tax_call: reporting_only
+  upload: true
+  why: Dividends are reported on the return; keep the form when one is issued.
+- amount_label: null
+  applicability: conditional
+  category: orders
+  evidence: Orders for each duty period and the pay statements covering duty travel.
+  group: other-needed
+  has_amount: false
+  initial_status: needed
+  name: Duty orders & pay statements
+  slug: duty-orders
+  source: orders
+  source_label: orders
+  tax_call: reporting_only
+  upload: true
+  why: Orders prove duty, dates, and location; pay statements prove what was reimbursed — together they
+    control the call on every travel cost for a trip.
+- amount_label: null
+  applicability: always
+  category: tolls
+  evidence: The monthly toll transaction statement (per-toll date, plaza, amount) — not the account top-up
+    notice.
+  group: other-needed
+  has_amount: false
+  initial_status: needed
+  name: Toll transaction statements
+  slug: toll-statements
+  source: upload
+  source_label: tolls
+  tax_call: not_deductible
+  upload: true
+  why: Kept because a future qualifying trip (over 100 miles) needs exactly this record and it cannot
+    be reconstructed later; tolls on non-qualifying trips are not deductible.
+- amount_label: null
+  applicability: always
+  category: drill-travel
+  evidence: No upload needed — listed so no effort is spent on it.
+  group: not-deductible
+  has_amount: false
+  initial_status: na
+  name: Routine drill travel (under 100 miles)
+  slug: routine-drill-travel
+  source: owner_note
+  source_label: drill
+  tax_call: not_deductible
+  upload: false
+  why: 'In the sample, the regular drill site is 42 driving miles from home: under the federal 100-mile
+    reservist test, and the trip is commuting for the state. Costs are logged for the pattern, not claimed.'
+- amount_label: null
+  applicability: always
+  category: grooming
+  evidence: No upload needed.
+  group: not-deductible
+  has_amount: false
+  initial_status: na
+  name: Haircuts & grooming
+  slug: haircuts-grooming
+  source: owner_note
+  source_label: grooming
+  tax_call: not_deductible
+  upload: false
+  why: Personal expenses; not deductible even when a service standard requires them.
+- amount_label: null
+  applicability: always
+  category: reimbursed
+  evidence: Log the reimbursement instead; the proof of reimbursement is the useful document.
+  group: not-deductible
+  has_amount: false
+  initial_status: na
+  name: Reimbursed expenses
+  slug: reimbursed-expenses
+  source: owner_note
+  source_label: reimbursed
+  tax_call: not_deductible
+  upload: false
+  why: A reimbursed expense is never deductible.
+- amount_label: null
+  applicability: always
+  category: student-loan-principal
+  evidence: No upload needed.
+  group: not-deductible
+  has_amount: false
+  initial_status: na
+  name: Student loan principal
+  slug: student-loan-principal
+  source: owner_note
+  source_label: loan
+  tax_call: not_deductible
+  upload: false
+  why: Principal is never deductible; only the interest portion may be (see the student loan interest
+    item).
+meta:
+  note: FICTIONAL sample prep list for the sample taxpayer. The live instance is items.json (git-ignored),
+    created by copying this file at install; state lives in the artifact's storage keyed by slug — this
+    file is the list, never the state.
+  schema_version: 1
+  tax_year: 2027
